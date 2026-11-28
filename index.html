@@ -3769,4 +3769,542 @@ plt.show()
             const modes = [
               { title: '(1,1) Primary (d=0.0)', d: 0.00, tau: 1.35 },
               { title: '(2,1) Twin-Basin (d=0.29)', d: 0.29, tau: 2.25 },
-              { title: '(3,1) Triple-Loop (d=0.58)', d: 0.
+              { title: '(3,1) Triple-Loop (d=0.58)', d: 0.58, tau: 2.75 },
+      { title: '(1,2) Steep-Focus (d=0.18)', d: 0.18, tau: 1.15 },
+      { title: '(2,2) Quad-Pocket (d=0.42)', d: 0.42, tau: 1.85 },
+      { title: '(3,2) High-Order (d=0.65)', d: 0.65, tau: 2.45 }
+    ];
+
+    const _outerPad = typeof outerPad !== 'undefined' ? outerPad : (isNarrow ? 10 : 16);
+    const _topAreaH = typeof topAreaH !== 'undefined' ? topAreaH : h * 0.44;
+    const gridGapX = isNarrow ? 8 : 12;
+    const gridGapY = isNarrow ? 8 : 12;
+    const gridTop = _outerPad + _topAreaH + gridGapY;
+    const gridH = Math.max(120, h - gridTop - _outerPad);
+    const cellW = (w - _outerPad * 2 - gridGapX * 2) / 3;
+    const cellH = (gridH - gridGapY) / 2;
+
+    for (let i = 0; i < modes.length; i++) {
+      const col = i % 3;
+      const row = Math.floor(i / 3);
+      const cx = _outerPad + col * (cellW + gridGapX);
+      const cy = gridTop + row * (cellH + gridGapY);
+      const m = modes[i];
+      drawTrapezoidWindow(cx, cy, cellW, cellH, m.d, m.tau, bounces, true, '', false);
+    }
+  }
+}
+];
+
+/* =========================================================
+ * F. INTERACTIVE DECK, PLAYBACK ENGINE & MODAL CONTROLLERS
+ * ========================================================= */
+const modulesContainer = document.getElementById('modulesContainer');
+const pillTabStrip = document.getElementById('pillTabStrip');
+const widgetCounterBadge = document.getElementById('widgetCounterBadge');
+const modeSwipeBtn = document.getElementById('modeSwipeBtn');
+const modeStackedBtn = document.getElementById('modeStackedBtn');
+const carouselArrows = document.getElementById('carouselArrows');
+const prevWidgetBtn = document.getElementById('prevWidgetBtn');
+const nextWidgetBtn = document.getElementById('nextWidgetBtn');
+
+let viewMode = 'swipe';
+let activeIndex = 0;
+let activeModalCode = '';
+let activeModalFile = 'script.py';
+let currentDiagTab = 'html';
+let cachedReadmeText = null;
+let measuredFps = 60;
+
+const simStates = MODULES.map((mod) => ({
+  mod,
+  frame: 0,
+  playing: true,
+  lastTick: 0,
+  canvas: null,
+  ctx: null,
+  playBtn: null,
+  scrubber: null,
+  frameLabel: null,
+  telemetryEl: null
+}));
+
+function getModuleSource(mod) {
+  return mod.pythonCode || mod.script || mod.code || mod.source || '# Source unavailable';
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function buildModuleCards() {
+  if (!modulesContainer) return;
+  modulesContainer.innerHTML = '';
+  if (pillTabStrip) pillTabStrip.innerHTML = '';
+
+  simStates.forEach((st, idx) => {
+    const mod = st.mod;
+
+    // 1. Pill Tab Button
+    if (pillTabStrip) {
+      const pill = document.createElement('button');
+      pill.type = 'button';
+      pill.dataset.idx = String(idx);
+      pill.className = 'px-3 py-1.5 rounded-full text-xs font-mono whitespace-nowrap border transition-colors shrink-0';
+      pill.textContent = `${mod.num} · ${mod.fileName.replace('.py', '')}`;
+      pill.addEventListener('click', () => goToWidget(idx));
+      pillTabStrip.appendChild(pill);
+    }
+
+    // 2. Module Card
+    const card = document.createElement('article');
+    card.id = `module-card-${mod.id}`;
+    card.dataset.idx = String(idx);
+    card.className = 'glass-panel rounded-2xl border border-slate-700/80 overflow-hidden flex flex-col w-full shrink-0 snap-center shadow-xl';
+
+    const refsHtml = Array.isArray(mod.references) && mod.references.length
+      ? `<div class="pt-2.5 border-t border-slate-800/80 space-y-1">
+           <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400 block">Primary Literature</span>
+           <ul class="text-[11px] text-slate-400 space-y-0.5 list-disc pl-4">
+             ${mod.references.map((r) => `<li>${escapeHtml(r)}</li>`).join('')}
+           </ul>
+         </div>`
+      : '';
+
+    card.innerHTML = `
+      <div class="p-4 sm:p-5 border-b border-slate-800/80 flex flex-wrap items-start justify-between gap-3">
+        <div class="space-y-1 min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-sky-500/15 text-sky-300 border border-sky-400/30">${escapeHtml(mod.badge)}</span>
+            <span class="text-[11px] font-mono text-slate-400">${escapeHtml(mod.fileName)}</span>
+          </div>
+          <h3 class="text-base sm:text-lg font-bold text-slate-100 leading-snug">${escapeHtml(mod.title)}</h3>
+          <p class="text-xs text-slate-300/90 leading-relaxed">${escapeHtml(mod.subtitle)}</p>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button type="button" data-action="view-code" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-sky-300 border border-sky-400/30 transition-colors">
+            Inspect .py
+          </button>
+          <button type="button" data-action="dl-code" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-400/40 transition-colors">
+            Download
+          </button>
+        </div>
+      </div>
+
+      <div class="p-3 sm:p-4 bg-slate-950/60">
+        <div class="relative w-full ${mod.aspectClass || 'aspect-[16/10]'} rounded-xl overflow-hidden border border-slate-700/70 bg-white shadow-inner">
+          <canvas class="w-full h-full block"></canvas>
+        </div>
+      </div>
+
+      <div class="p-4 sm:p-5 bg-slate-900/50 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
+          <span data-role="telemetry" class="text-sky-300 truncate">${escapeHtml(mod.getTelemetry(0))}</span>
+          <span data-role="frame-label" class="text-slate-400 shrink-0">Frame 1 / ${mod.totalFrames}</span>
+        </div>
+
+        <div class="flex items-center gap-2.5">
+          <button type="button" data-action="toggle-play" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition-colors shrink-0">
+            Pause
+          </button>
+          <input type="range" data-role="scrubber" min="0" max="${Math.max(1, mod.totalFrames - 1)}" value="0" class="w-full accent-sky-400 cursor-pointer" />
+          <button type="button" data-action="reset-frame" class="px-2.5 py-1.5 rounded-xl text-xs font-mono bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors shrink-0">
+            Reset
+          </button>
+        </div>
+
+        ${refsHtml}
+      </div>
+    `;
+
+    st.canvas = card.querySelector('canvas');
+    st.ctx = st.canvas.getContext('2d');
+    st.playBtn = card.querySelector('[data-action="toggle-play"]');
+    st.scrubber = card.querySelector('[data-role="scrubber"]');
+    st.frameLabel = card.querySelector('[data-role="frame-label"]');
+    st.telemetryEl = card.querySelector('[data-role="telemetry"]');
+
+    st.playBtn.addEventListener('click', () => {
+      st.playing = !st.playing;
+      st.playBtn.textContent = st.playing ? 'Pause' : 'Play';
+    });
+
+    st.scrubber.addEventListener('input', (e) => {
+      st.playing = false;
+      st.playBtn.textContent = 'Play';
+      st.frame = parseInt(e.target.value, 10) || 0;
+      renderSingleSimulation(st, true);
+    });
+
+    card.querySelector('[data-action="reset-frame"]').addEventListener('click', () => {
+      st.frame = 0;
+      st.playing = true;
+      st.playBtn.textContent = 'Pause';
+      renderSingleSimulation(st, true);
+    });
+
+    card.querySelector('[data-action="view-code"]').addEventListener('click', () => {
+      openCodeModal(mod);
+    });
+
+    card.querySelector('[data-action="dl-code"]').addEventListener('click', () => {
+      downloadFileSafe(mod.fileName, getModuleSource(mod), 'text/x-python');
+    });
+
+    modulesContainer.appendChild(card);
+  });
+
+  updateNavigationUI();
+}
+
+function renderSingleSimulation(st, forceDraw) {
+  const canvas = st.canvas;
+  if (!canvas || !st.ctx) return;
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width < 10 || rect.height < 10) return;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const targetW = Math.round(rect.width * dpr);
+  const targetH = Math.round(rect.height * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+
+  if (!forceDraw && !st.playing) return;
+
+  const ctx = st.ctx;
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, rect.width, rect.height);
+  try {
+    st.mod.render(ctx, rect.width, rect.height, st.frame);
+  } catch (err) {
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '12px monospace';
+    ctx.fillText(`Render notice: ${err.message}`, 14, 24);
+  }
+  ctx.restore();
+
+  if (st.scrubber) st.scrubber.value = String(st.frame);
+  if (st.frameLabel) st.frameLabel.textContent = `Frame ${st.frame + 1} / ${st.mod.totalFrames}`;
+  if (st.telemetryEl) st.telemetryEl.textContent = st.mod.getTelemetry(st.frame);
+}
+
+let fpsFrames = 0;
+let fpsLastTime = performance.now();
+
+function animationLoop(now) {
+  fpsFrames++;
+  if (now - fpsLastTime >= 1000) {
+    measuredFps = Math.round((fpsFrames * 1000) / (now - fpsLastTime));
+    fpsFrames = 0;
+    fpsLastTime = now;
+    const diagFps = document.getElementById('diagFps');
+    if (diagFps) diagFps.textContent = `${measuredFps} FPS`;
+  }
+
+  simStates.forEach((st, idx) => {
+    const isVisible = viewMode === 'stacked' || Math.abs(idx - activeIndex) <= 1;
+    if (!isVisible) return;
+
+    const interval = 1000 / (st.mod.fps || 24);
+    if (!st.lastTick) {
+      st.lastTick = now;
+      renderSingleSimulation(st, true);
+      return;
+    }
+
+    if (st.playing && (now - st.lastTick) >= interval) {
+      st.lastTick = now;
+      st.frame = (st.frame + 1) % Math.max(1, st.mod.totalFrames);
+      renderSingleSimulation(st, true);
+    }
+  });
+
+  requestAnimationFrame(animationLoop);
+}
+
+function updateNavigationUI() {
+  if (widgetCounterBadge) {
+    widgetCounterBadge.textContent = `Widget ${activeIndex + 1} of ${MODULES.length}`;
+  }
+  if (pillTabStrip) {
+    Array.from(pillTabStrip.children).forEach((pill, i) => {
+      if (i === activeIndex) {
+        pill.className = 'px-3 py-1.5 rounded-full text-xs font-mono whitespace-nowrap border transition-colors shrink-0 bg-sky-500/20 text-sky-300 border-sky-400/50 font-semibold';
+      } else {
+        pill.className = 'px-3 py-1.5 rounded-full text-xs font-mono whitespace-nowrap border transition-colors shrink-0 bg-slate-900/80 text-slate-400 border-slate-800 hover:text-slate-200';
+      }
+    });
+  }
+}
+
+function goToWidget(idx) {
+  const clamped = Math.max(0, Math.min(MODULES.length - 1, idx));
+  activeIndex = clamped;
+  updateNavigationUI();
+
+  const card = document.getElementById(`module-card-${MODULES[clamped].id}`);
+  if (!card || !modulesContainer) return;
+
+  if (viewMode === 'swipe') {
+    modulesContainer.scrollTo({ left: card.offsetLeft, behavior: 'smooth' });
+  } else {
+    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  const st = simStates[clamped];
+  if (st) renderSingleSimulation(st, true);
+}
+
+function setViewMode(mode) {
+  viewMode = mode;
+  if (!modulesContainer) return;
+
+  if (mode === 'swipe') {
+    modulesContainer.className = 'flex overflow-x-auto snap-x snap-mandatory scroll-smooth gap-4 pb-2 no-scrollbar';
+    if (carouselArrows) carouselArrows.classList.remove('hidden');
+    if (modeSwipeBtn) modeSwipeBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40';
+    if (modeStackedBtn) modeStackedBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200';
+    goToWidget(activeIndex);
+  } else {
+    modulesContainer.className = 'grid grid-cols-1 gap-6';
+    if (carouselArrows) carouselArrows.classList.add('hidden');
+    if (modeStackedBtn) modeStackedBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40';
+    if (modeSwipeBtn) modeSwipeBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200';
+    simStates.forEach((st) => renderSingleSimulation(st, true));
+  }
+}
+
+if (modulesContainer) {
+  let scrollTimer = null;
+  modulesContainer.addEventListener('scroll', () => {
+    if (viewMode !== 'swipe') return;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => {
+      const w = modulesContainer.clientWidth || 1;
+      const newIdx = Math.round(modulesContainer.scrollLeft / w);
+      if (newIdx !== activeIndex && newIdx >= 0 && newIdx < MODULES.length) {
+        activeIndex = newIdx;
+        updateNavigationUI();
+        renderSingleSimulation(simStates[activeIndex], true);
+      }
+    }, 60);
+  });
+}
+
+if (modeSwipeBtn) modeSwipeBtn.addEventListener('click', () => setViewMode('swipe'));
+if (modeStackedBtn) modeStackedBtn.addEventListener('click', () => setViewMode('stacked'));
+if (prevWidgetBtn) prevWidgetBtn.addEventListener('click', () => goToWidget(activeIndex - 1));
+if (nextWidgetBtn) nextWidgetBtn.addEventListener('click', () => goToWidget(activeIndex + 1));
+
+/* =========================================================
+ * G. MODALS: BIOGRAPHY, CODE VIEWER & DIAGNOSTICS INSPECTOR
+ * ========================================================= */
+function toggleModal(modalEl, open) {
+  if (!modalEl) return;
+  if (open) {
+    modalEl.classList.remove('hidden');
+    modalEl.classList.add('flex');
+  } else {
+    modalEl.classList.add('hidden');
+    modalEl.classList.remove('flex');
+  }
+}
+
+// 1. Bio Modal & Portrait Storage
+const bioModal = document.getElementById('bioModal');
+['headerProfileBtn', 'heroBioBtn', 'footerBioBtn'].forEach((id) => {
+  const btn = document.getElementById(id);
+  if (btn) btn.addEventListener('click', () => {
+    refreshAllAvatars();
+    toggleModal(bioModal, true);
+  });
+});
+
+const closeBioModalBtn = document.getElementById('closeBioModalBtn');
+if (closeBioModalBtn) closeBioModalBtn.addEventListener('click', () => toggleModal(bioModal, false));
+if (bioModal) bioModal.addEventListener('click', (e) => { if (e.target === bioModal) toggleModal(bioModal, false); });
+
+const goToResearchBtn = document.getElementById('goToResearchBtn');
+if (goToResearchBtn) {
+  goToResearchBtn.addEventListener('click', () => {
+    toggleModal(bioModal, false);
+    const deck = document.getElementById('researchDeck');
+    if (deck) deck.scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+const photoUploadInput = document.getElementById('photoUploadInput');
+if (photoUploadInput) {
+  photoUploadInput.addEventListener('change', (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const size = 256;
+        const off = document.createElement('canvas');
+        off.width = size;
+        off.height = size;
+        const octx = off.getContext('2d');
+        const minSide = Math.min(img.width, img.height);
+        const sx = (img.width - minSide) / 2;
+        const sy = (img.height - minSide) / 2;
+        octx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        try {
+          localStorage.setItem('waqas_custom_portrait', off.toDataURL('image/jpeg', 0.88));
+          refreshAllAvatars();
+          showToast('Portrait updated');
+        } catch (err) {
+          showToast('Image too large for browser storage');
+        }
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const resetPhotoBtn = document.getElementById('resetPhotoBtn');
+if (resetPhotoBtn) {
+  resetPhotoBtn.addEventListener('click', () => {
+    localStorage.removeItem('waqas_custom_portrait');
+    refreshAllAvatars();
+    showToast('Restored studio portrait');
+  });
+}
+
+// 2. Python Script Viewer Modal
+const codeModal = document.getElementById('codeModal');
+const codeModalBadge = document.getElementById('codeModalBadge');
+const codeModalTitle = document.getElementById('codeModalTitle');
+const codeModalContent = document.getElementById('codeModalContent');
+
+function openCodeModal(mod) {
+  activeModalCode = getModuleSource(mod);
+  activeModalFile = mod.fileName || 'simulation.py';
+  if (codeModalBadge) codeModalBadge.textContent = mod.badge || 'Python Source';
+  if (codeModalTitle) codeModalTitle.textContent = `${mod.fileName} — ${mod.title}`;
+  if (codeModalContent) codeModalContent.textContent = activeModalCode;
+  toggleModal(codeModal, true);
+}
+
+const closeCodeModalBtn = document.getElementById('closeCodeModalBtn');
+if (closeCodeModalBtn) closeCodeModalBtn.addEventListener('click', () => toggleModal(codeModal, false));
+if (codeModal) codeModal.addEventListener('click', (e) => { if (e.target === codeModal) toggleModal(codeModal, false); });
+
+const modalCopyCodeBtn = document.getElementById('modalCopyCodeBtn');
+if (modalCopyCodeBtn) modalCopyCodeBtn.addEventListener('click', () => copyTextSafe(activeModalCode, activeModalFile));
+
+const modalDownloadCodeBtn = document.getElementById('modalDownloadCodeBtn');
+if (modalDownloadCodeBtn) modalDownloadCodeBtn.addEventListener('click', () => downloadFileSafe(activeModalFile, activeModalCode, 'text/x-python'));
+
+// 3. System Diagnostics & Source Inspector Modal
+const diagnosticsModal = document.getElementById('diagnosticsModal');
+const diagViewport = document.getElementById('diagViewport');
+const diagPortrait = document.getElementById('diagPortrait');
+const diagSourcePreview = document.getElementById('diagSourcePreview');
+const diagTabHtml = document.getElementById('diagTabHtml');
+const diagTabReadme = document.getElementById('diagTabReadme');
+
+function getFullHtmlSource() {
+  return '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+}
+
+async function loadDiagSource(tab) {
+  currentDiagTab = tab;
+  if (diagTabHtml && diagTabReadme) {
+    if (tab === 'html') {
+      diagTabHtml.className = 'px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40';
+      diagTabReadme.className = 'px-3 py-1.5 rounded-lg text-xs font-mono font-semibold text-slate-400 hover:text-white';
+    } else {
+      diagTabReadme.className = 'px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-sky-500/20 text-sky-300 border border-sky-400/40';
+      diagTabHtml.className = 'px-3 py-1.5 rounded-lg text-xs font-mono font-semibold text-slate-400 hover:text-white';
+    }
+  }
+
+  if (tab === 'html') {
+    if (diagSourcePreview) diagSourcePreview.textContent = getFullHtmlSource();
+  } else {
+    if (cachedReadmeText === null) {
+      try {
+        const res = await fetch('./README.md');
+        cachedReadmeText = res.ok ? await res.text() : '# Fluid Research — Computational Physics & Wave Attractor Suite\n\nBy Waqas Rasul (Nottingham, UK).';
+      } catch (e) {
+        cachedReadmeText = '# Fluid Research — Computational Physics & Wave Attractor Suite\n\nBy Waqas Rasul (Nottingham, UK).';
+      }
+    }
+    if (diagSourcePreview) diagSourcePreview.textContent = cachedReadmeText;
+  }
+}
+
+['openDiagnosticsBtn', 'footerDiagBtn'].forEach((id) => {
+  const btn = document.getElementById(id);
+  if (btn) btn.addEventListener('click', () => {
+    const dpr = (window.devicePixelRatio || 1).toFixed(1);
+    if (diagViewport) diagViewport.textContent = `${window.innerWidth}×${window.innerHeight} @ ${dpr}x`;
+    if (diagPortrait) diagPortrait.textContent = localStorage.getItem('waqas_custom_portrait') ? 'Custom Upload' : 'Studio Canvas';
+    loadDiagSource('html');
+    toggleModal(diagnosticsModal, true);
+  });
+});
+
+if (diagTabHtml) diagTabHtml.addEventListener('click', () => loadDiagSource('html'));
+if (diagTabReadme) diagTabReadme.addEventListener('click', () => loadDiagSource('readme'));
+
+const diagCopyBtn = document.getElementById('diagCopyBtn');
+if (diagCopyBtn) {
+  diagCopyBtn.addEventListener('click', () => {
+    const content = diagSourcePreview ? diagSourcePreview.textContent : '';
+    copyTextSafe(content, currentDiagTab === 'html' ? 'index.html' : 'README.md');
+  });
+}
+
+const diagDownloadBtn = document.getElementById('diagDownloadBtn');
+if (diagDownloadBtn) {
+  diagDownloadBtn.addEventListener('click', () => {
+    const content = diagSourcePreview ? diagSourcePreview.textContent : '';
+    const fname = currentDiagTab === 'html' ? 'index.html' : 'README.md';
+    const mime = currentDiagTab === 'html' ? 'text/html' : 'text/markdown';
+    downloadFileSafe(fname, content, mime);
+  });
+}
+
+const closeDiagModalBtn = document.getElementById('closeDiagModalBtn');
+if (closeDiagModalBtn) closeDiagModalBtn.addEventListener('click', () => toggleModal(diagnosticsModal, false));
+if (diagnosticsModal) diagnosticsModal.addEventListener('click', (e) => { if (e.target === diagnosticsModal) toggleModal(diagnosticsModal, false); });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    toggleModal(bioModal, false);
+    toggleModal(codeModal, false);
+    toggleModal(diagnosticsModal, false);
+  }
+});
+
+window.addEventListener('resize', () => {
+  simStates.forEach((st, idx) => {
+    if (viewMode === 'stacked' || Math.abs(idx - activeIndex) <= 1) {
+      renderSingleSimulation(st, true);
+    }
+  });
+});
+
+/* =========================================================
+ * H. INITIALIZE APPLICATION
+ * ========================================================= */
+refreshAllAvatars();
+buildModuleCards();
+setViewMode('swipe');
+requestAnimationFrame(animationLoop);
+
+})();
+</script>
+</body>
+</html>
