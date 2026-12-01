@@ -1,15 +1,21 @@
-# Waqas Rasul - open research code
+# Fluid dynamics, wave attractors and quantum computation: open research code
 
-Open-source computational research in fluid dynamics and wave attractors, plus the apps that present it.
+Computational research by Waqas Rasul (MSc Applied Mathematics, Leeds; BSc Mathematics, Nottingham Trent).
+Live site: https://waqasrasul123.github.io/fluid-research/
 
-- `research-scripts/` - Python (numpy + matplotlib + ffmpeg) simulations: deep-water wave dispersion, wave-attractor bifurcation (Figures 9, 10, 11). More to come.
-- `research-web/` - the scientific research web app (single HTML file).
-- `qibla-app/` - Qibla Direction web app (single-file, Attempt 405).
+36 modules in six sections. Each module has its real Python source in `research-scripts/` (also viewable and downloadable on the site with "Inspect .py" / "Download").
 
-## Run a simulation
-    pip install numpy matplotlib
-    python research-scripts/decadal.py     # needs ffmpeg on PATH
+| Section | Contents |
+|---|---|
+| Wave attractors | parabola suite, Fig. 10 limit cycle, Fig. 11 bifurcation scan and Lyapunov exponents, Fig. 9 fractal zoom, trapezoidal convergence landscape (Fig. 2), half-trapezoid and trapezoid stream functions, lensing grids, caustic 4-panel |
+| Water waves | wave dispersion, two-wave interference, single/twin-pebble 3D, 2x2 / 2x4 scenario matrices, extended settle |
+| Double diffusion | salt fingers (pseudo-spectral solver) and earlier solver versions |
+| Black holes | orbiting haze and event-horizon ring |
+| Quantum computation | Shor's algorithm |
+| Speech and AI | live speech-to-text tool (runs in the browser) and the faster-whisper transcription script |
 
-Reference: Maas, L.R.M. (2005) "Wave Attractors: Linear Yet Nonlinear", Int. J. Bifurcation and Chaos 15(9).
+How it works: a static page. Interactive modules compute in the browser. Heavy simulations were rendered once from the real scripts and stored as image frames in `assets/`, so visitors never need Python, a GPU or Colab. **The `assets/` folder must be deployed next to `index.html`.**
+
+Run any script locally: `pip install numpy matplotlib` (plus `ffmpeg` for video scripts), then `python research-scripts/<file>.py`.
 
 Licence: MIT.
