@@ -1860,229 +1860,6 @@ def run_perfect_nature_replication_simulation():
 if __name__ == "__main__":
     run_perfect_nature_replication_simulation()
 `,
-        m28: `# Author: Waqas Rasul
-# 2x2 3D wave matrix: single pebble vs. two pebble interaction (3D surface + 1D profile)
-import numpy as np
-
-import matplotlib.pyplot as plt
-
-import matplotlib.animation as animation
-from mpl_toolkits.mplot3d import Axes3D
-
-# ==============================================================================
-# 1. Unified Physics & Spatial Parameters
-# ==============================================================================
-
-g = 9.81          # Acceleration due to gravity (m/s**2)
-
-N_modes = 200      # Spectral components
-x_max, y_max = 40.0, 40.0 # Spatial boundaries to prevent border clipping
-
-Nx, Ny = 130,130 # Unified grid resolution for clean color mapping
-
-# Water Wave Physics Attributes
-
-sigma = 1.0        # Splash width
-A0 = 1.7         # Increased amplitude to make the initial impact waves larger
-x_offset = 8.0      # Symmetric distance placement from origin
-
-damping = 0.14      # Smooth energy decay friction
-
-# Shared Spatial Coordinate Mesh Matrix
-
-x = np.linspace(-x_max, x_max, Nx)
-
-y = np.linspace(-y_max, y_max, Ny)
-
-X, Y = np.meshgrid(x, y)
-
-# Radius definitions for 3D generation & direct 1D center-row slicing
-
-R_single = np.sqrt(X**2 + Y**2)
-
-R_double1 = np.sqrt((X + x_offset)**2 + Y**2)
-R_double2 = np.sqrt((X - x_offset)**2 + Y**2)
-k = np.linspace(0.1, 10.0, N_modes)
-
-dk = k[1]-k[0] # Uniform step size calculation width
-# ==============================================================================
-# 2. Spectral Initial Profiles & Windowing
-# ==============================================================================
-F_k_base = (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
-alpha = 0.2
-window = np.ones_like(k)
-taper_len = int(alpha * N_modes)
-if taper_len > 0:
-    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
-F_k_windowed_base = F_k_base * window
-omega = np.sqrt(g * k)
-# Falling object speed variables
-h_drop = 6.0
-t_fall = np.sqrt(2 * h_drop / g)
-# Index calculation to isolate the exact center slice (Y = 0)
-
-center_y_idx = Ny // 2
-
-# ==============================================================================
-# 3. 2x2 Subplot Grid Configuration
-# ==============================================================================
-
-# height_ratios assigns more screen space allocation to row 0
-
-fig, axs = plt.subplots(2, 2, figsize=(14, 11),
-                        gridspec_kw={'height_ratios': [3.6, 1.0]})
-
-# Large hspace margin layout to keep titles and lower axes perfectly unclipped
-fig.subplots_adjust(left=0.04, right=0.96, bottom=0.08, top=0.92, wspace=0.14,
-                    hspace=0.50)
-# Manually generate true 3D projection axes on top row
-fig.delaxes(axs[0, 0])
-fig.delaxes(axs[0, 1])
-ax3d_1 = fig.add_subplot(2, 2, 1, projection='3d', computed_zorder=False)
-ax3d_2 = fig.add_subplot(2, 2, 2, projection='3d', computed_zorder=False)
-# Format top 3D layout bounds with a massive sizing profile
-for ax3d, title in zip([ax3d_1, ax3d_2], ['Single Pebble Drop - 3D Surface View', 'Two Pebble Interaction - 3D Surface View']):
-    ax3d.set_zlim(-1.0, h_drop + 0.5)
-    ax3d.axis('off')
-    # Reposition vertical frames lower to utilize full canvas allocation
-    pos = ax3d.get_position()
-    ax3d.set_position([pos.x0, pos.y0 - 0.04, pos.width, pos.height * 1.15])
-    # Extreme camera zoom to blow up 3D plots by double their previous size
-    ax3d.dist = 3.6
-    ax3d.view_init(elev=32, azim=-45)
-    ax3d.set_title(title, fontsize=12, fontweight='bold', pad=4)
-# Format bottom 1D cross-section layout bounds
-ax2d_1, ax2d_2 = axs[1, 0], axs[1, 1]
-for ax2d, title in zip([ax2d_1, ax2d_2], ['Single Pebble Drop - 1D Profile ($\\\\mathit{Y}=0$)', 'Two Pebble Interaction - 1D Profile ($\\\\mathit{Y}=0$)']):
-    ax2d.set_xlim(-x_max, x_max)
-    ax2d.set_ylim(-0.9, 1.9)
-    ax2d.grid(True, linestyle=':', alpha=0.5)
-    ax2d.set_xlabel('Distance Across Surface ($\\\\mathit{m}$)', fontsize=10)
-    ax2d.set_ylabel('Wave Amplitude ($\\\\eta$)', fontsize=11)
-    ax2d.set_title(title, fontsize=11, fontweight='bold', pad=12)
-    # Narrowed the width footprint of the 1D graphs so they sit elegantly on screen
-    pos_2d = ax2d.get_position()
-    ax2d.set_position([pos_2d.x0 + pos_2d.width * 0.08, pos_2d.y0, pos_2d.width * 0.84, pos_2d.height])
-# Initialize flat reference planes for 3D viewports
-Z_flat = np.zeros_like(X)
-surf1 = [ax3d_1.plot_surface(X, Y, Z_flat, cmap='YlGnBu_r', edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)]
-surf2 = [ax3d_2.plot_surface(X, Y, Z_flat, cmap='YlGnBu_r', edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)]
-# Initialize synchronized 1D track lines
-line1, = ax2d_1.plot(x, np.zeros_like(x), color='#004c6d', linewidth=2.5)
-line2, = ax2d_2.plot(x, np.zeros_like(x), color='#990000', linewidth=2.5)
-# Centralized framework timeline text label
-time_text = fig.text(0.5, 0.95, '', ha='center', fontsize=14, fontweight='bold', color='black')
-# ==============================================================================
-# 4. Core Animation Loop
-# ==============================================================================
-def update(frame):
-    t_sim = (frame * 0.045) - t_fall
-    # Clean previous canvas artists explicitly
-    surf1[0].remove()
-    surf2[0].remove()
-    for ax3d in [ax3d_1, ax3d_2]:
-        for art in list(ax3d.collections):
-            art.remove()
-    eta_total_single = np.zeros_like(X)
-    eta_total_double = np.zeros_like(X)
-    # --- PHASE 1: MID-AIR FREE FALL ---
-    if t_sim < 0:
-        z_pebble = h_drop - 0.5 * g * (t_sim + t_fall)**2
-        z_pebble = max(0.0, z_pebble)
-        # Single stone drops over center coordinates (0,0)
-        ax3d_1.scatter([0], [0], [z_pebble], color='black', edgecolor='black', s=160,
-                       depthshade=False, zorder=10)
-        # Symmetrical stones drop over coordinates (-8,0) and (+8,0)
-        ax3d_2.scatter([-x_offset, x_offset], [0, 0], [z_pebble, z_pebble], color='black',
-                       edgecolor='black', s=160, depthshade=False, zorder=10)
-        # Proximity-based position constraint window.
-        # Surface remains absolutely flat until the stone physically passes beneath 1.0
-        # meter.
-        if z_pebble <= 1.0:
-            growth_factor = np.exp(-8.0 * (z_pebble**2))
-            current_A0 = A0 * growth_factor
-            eta_total_single = current_A0 * np.exp(-0.5 * (R_single / sigma)**2)
-            eta_total_double = current_A0 * (np.exp(-0.5 * (R_double1 / sigma)**2) + np.exp(-0.5 * (R_double2 / sigma)**2))
-        surf1[0] = ax3d_1.plot_surface(X, Y, eta_total_single, cmap='YlGnBu_r',
-                                       edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)
-        surf2[0] = ax3d_2.plot_surface(X, Y, eta_total_double, cmap='YlGnBu_r',
-                                       edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)
-
-        line1.set_ydata(eta_total_single[center_y_idx, :])
-
-        line2.set_ydata(eta_total_double[center_y_idx, :])
-        time_text.set_text(f'Pebbles Released... Time to Surface: {abs(t_sim):.2f} s')
-    # --- PHASE 2: ACTIVE PROPAGATION & INTERFERENCE ---
-    else:
-        t_wave = t_sim
-        eps = 0.12
-        decay = np.exp(-damping * t_wave)
-        eta_s_accum = np.zeros_like(R_single)
-        eta_d1_accum = np.zeros_like(R_double1)
-        eta_d2_accum = np.zeros_like(R_double2)
-
-        F_k_windowed = A0 * F_k_windowed_base
-
-        for i in range(N_modes):
-            kw = k[i]
-            om = omega[i]
-            amp = F_k_windowed[i] * dk
-
-            # Integrated Bessel wave transformations
-            j0_s = np.cos(kw * R_single) if t_wave == 0 else np.cos(kw * R_single - om * t_wave) / np.sqrt(eps + kw * R_single)
-            j0_d1 = np.cos(kw * R_double1) if t_wave == 0 else np.cos(kw * R_double1 - om * t_wave) / np.sqrt(eps + kw * R_double1)
-            j0_d2 = np.cos(kw * R_double2) if t_wave == 0 else np.cos(kw * R_double2 - om * t_wave) / np.sqrt(eps + kw * R_double2)
-
-            eta_s_accum += amp * j0_s
-            eta_d1_accum += amp * j0_d1
-            eta_d2_accum += amp * j0_d2
-
-        eta_total_single = eta_s_accum * 0.48 * decay
-        eta_total_double = (eta_d1_accum + eta_d2_accum) * 0.48 * decay
-
-        # Enforce clean analytical boundary states directly on the point of contact
-        if frame == int(t_fall / 0.045):
-            eta_total_single = A0 * np.exp(-0.5 * (R_single / sigma)**2)
-            eta_total_double = A0 * np.exp(-0.5 * (R_double1 / sigma)**2) + A0 * np.exp(-0.5 * (R_double2 / sigma)**2)
-
-        # Clear floating point micro rounding error lines to force perfect absolute settling mirror
-        eta_total_single[np.abs(eta_total_single) < 1e-3] = 0.0
-
-        eta_total_double[np.abs(eta_total_double) < 1e-3] = 0.0
-
-        # Redraw 3D Surface meshes on layer 1
-        surf1[0] = ax3d_1.plot_surface(X, Y, eta_total_single, cmap='YlGnBu_r',
-                                       edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)
-        surf2[0] = ax3d_2.plot_surface(X, Y, eta_total_double, cmap='YlGnBu_r',
-                                       edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)
-
-        # Slices the 3D grid row where Y=0 to guarantee 100% synchronized profiles
-        line1.set_ydata(eta_total_single[center_y_idx, :])
-
-        line2.set_ydata(eta_total_double[center_y_idx, :])
-
-        time_text.set_text(f'Fluid Simulation Processing... Elapsed Time: {t_wave:.2f} s')
-
-    return surf1[0], surf2[0], line1, line2
-
-# ==============================================================================
-# 5. Compilation Pipeline
-# ==============================================================================
-# FIXED: Total active wave fluid simulation clock hard-limited to exactly 15 seconds
-total_frames = int(15.0 / 0.045) + int(t_fall / 0.045)
-print(f"Compiling a synchronized 15-second fluid matrix layout ({total_frames} frames)...")
-ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
-try:
-    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Wave Lab'),
-                                    bitrate=3000)
-    ani.save('wave_synchronized_matrix_2x2.mp4', writer=writer)
-
-    print("SUCCESS: Synced 2x2 layout video compiled safely.")
-except Exception as e:
-    ani.save('wave_synchronized_matrix_2x2.html', writer=animation.HTMLWriter(fps=25))
-
-    print("SUCCESS: 15-second settled HTML interactive window compiled safely.")
-`,
         m29: `# Author: Waqas Rasul
 # All surface views and wave dispersions: sequential 2x2 (Set 1 baseline, Set 2 altered physics)
 import numpy as np
@@ -2614,155 +2391,6 @@ except Exception as e:
     # below follow the HTML fallback used in the sibling scripts.
     ani.save('wave_synchronized_matrix_2x4.html', writer=animation.HTMLWriter(fps=25))
     print("SUCCESS: Unified 2x4 layout HTML interactive window compiled safely.")
-`,
-        m31: `# Author: Waqas Rasul
-# 3D wave interaction simulation (two pebbles, extended settle)
-import numpy as np
-
-import matplotlib.pyplot as plt
-
-import matplotlib.animation as animation
-from mpl_toolkits.mplot3d import Axes3D
-# ==============================================================================
-
-# 1. Physics & Spatial Grid Parameters
-
-# ==============================================================================
-
-g = 9.81          # Acceleration due to gravity (m/s**2)
-
-N_modes = 220      # Balanced spectral components
-
-x_max, y_max = 20.0, 20.0
-
-# FLUIDITY BOOSTER: Smooth grid density
-Nx, Ny = 150, 150
-
-# WATER WAVE CHARACTERISTICS
-sigma = 0.65       # Broad splash radius
-A0 = 1.3         # Deep impact peak height
-x_offset = 5.0
-
-damping = 0.12     # Natural fluid damping profile
-
-x = np.linspace(-x_max, x_max, Nx)
-
-y = np.linspace(-y_max, y_max, Ny)
-
-X, Y = np.meshgrid(x, y)
-
-R1 = np.sqrt((X + x_offset)**2 + Y**2)
-
-R2 = np.sqrt((X - x_offset)**2 + Y**2)
-
-k = np.linspace(0.1, 9.0, N_modes)
-
-dk = k[1]-k[0] # Full mathematical integration width
-
-# ==============================================================================
-
-# 2. Spectral Initial Conditions & Tapering
-# ==============================================================================
-F_k = A0 * (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
-alpha = 0.2
-window = np.ones_like(k)
-taper_len = int(alpha * N_modes)
-if taper_len > 0:
-    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
-F_k_windowed = F_k * window
-omega = np.sqrt(g * k)
-# Falling kinematics parameters
-h_drop = 5.0
-t_fall = np.sqrt(2 * h_drop / g)
-# ==============================================================================
-# 3. 3D Plot Setup & Screen Optimization
-# ==============================================================================
-fig = plt.figure(figsize=(10, 7))
-fig.subplots_adjust(left=0, right=1, bottom=0, top=1, wspace=0, hspace=0)
-
-# PERSPECTIVE FIX: Lock visual rendering order
-
-ax = fig.add_subplot(111, projection='3d', computed_zorder=False)
-ax.set_position([0.0, -0.05, 1.0, 1.1])
-
-ax.dist = 6.2
-
-# Assign baseline flat water surface to layer 1
-Z_flat = np.zeros_like(X)
-
-plot_holder = [ax.plot_surface(X, Y, Z_flat, cmap='YlGnBu_r', edgecolor='none', vmin=-0.4, vmax=0.8, zorder=1)]
-ax.set_zlim(-0.6, h_drop + 0.5)
-
-ax.axis('off')
-time_text = ax.text2D(0.02, 0.94, '', transform=ax.transAxes,
-                      fontsize=12, fontweight='bold',
-                      color='black')
-# ==============================================================================
-# 4. Core Animation Loop
-# ==============================================================================
-def update(frame, plot_holder, time_text):
-    t_sim = (frame * 0.045) - t_fall
-    # Clean up artist buffers
-    plot_holder[0].remove()
-    for art in list(ax.collections):
-        art.remove()
-    eta_total = np.zeros_like(X)
-    # --- PHASE 1: MID-AIR FALLING ---
-    if t_sim < 0:
-        z_pebble = h_drop - 0.5 * g * (t_sim + t_fall)**2
-        z_pebble = max(0.0, z_pebble)
-        # Keep pebbles cleanly visible on top layer 10
-        ax.scatter([-x_offset, x_offset], [0, 0], [z_pebble, z_pebble],
-                   color='black', edgecolor='black',
-                   s=160, alpha=1.0, depthshade=False,
-                   zorder=10)
-        time_text.set_text(f'Approaching Impact... t = {t_sim:.2f} s')
-    # --- PHASE 2: FLUID RIPPLE INTERACTION
-    else:
-        t_wave = t_sim
-        eta1 = np.zeros_like(R1)
-        eta2 = np.zeros_like(R2)
-        eps = 0.12
-        decay = np.exp(-damping * t_wave)
-        for i in range(N_modes):
-            kw = k[i]
-            om = omega[i]
-            amp = F_k_windowed[i] * dk
-            j0_approx1 = np.cos(kw * R1) if t_wave == 0 else np.cos(kw * R1 - om * t_wave) / np.sqrt(eps + kw * R1)
-            j0_approx2 = np.cos(kw * R2) if t_wave == 0 else np.cos(kw * R2 - om * t_wave) / np.sqrt(eps + kw * R2)
-            eta1 += amp * j0_approx1
-            eta2 += amp * j0_approx2
-        eta_total = (eta1 + eta2) * 0.48 * decay
-        if frame == int(t_fall / 0.045):
-            eta_total = A0 * np.exp(-0.5 * (R1 / sigma)**2) + A0 * np.exp(-0.5 * (R2 / sigma)**2)
-
-        # Clear micro-fluctuations to force flat-line stability
-        eta_total[np.abs(eta_total) < 1e-3] = 0.0
-        time_text.set_text(f'Fluid Wave Interference... t = {t_wave:.2f} s')
-
-    # Re-draw organic fluid layer on baseline zorder 1
-    plot_holder[0] = ax.plot_surface(X, Y, eta_total, cmap='YlGnBu_r', edgecolor='none',
-                                     vmin=-0.35, vmax=0.75, zorder=1)
-    ax.view_init(elev=34, azim=-45)
-
-    return plot_holder[0], time_text
-
-# ==============================================================================
-# 5. Compilation Pipeline
-# ==============================================================================
-# EXTENDED: Frames bumped to 700 to track wave activity until perfect stability
-print("Compiling full duration fluid settling loop (700 frames)...")
-ani = animation.FuncAnimation(fig, update, frames=700, fargs=(plot_holder, time_text),
-                              interval=40, blit=False)
-
-try:
-    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Fluid Sim'),
-                                    bitrate=2500)
-    ani.save('extended_fluid_settle.mp4', writer=writer)
-    print("SUCCESS: 700-frame video compiled as 'extended_fluid_settle.mp4'")
-except Exception as e:
-    ani.save('extended_fluid_settle.html', writer=animation.HTMLWriter(fps=25))
-    print("SUCCESS: 700-frame interactive HTML file saved as 'extended_fluid_settle.html'")
 `,
         m32: `# =============================================================================
 # ULTIMATE RIGOROUS WAVE ATTRACTOR ANIMATION SCRIPT (PERFECTLY ALIGNED)
@@ -3323,153 +2951,6 @@ plt.close()
 
 print(f"\\n[Success] Animation compiled smoothly! Fixed video file exported as: '{output_filename}'")
 `,
-        m35: `# Author: Waqas Rasul
-import numpy as np
-import matplotlib.pyplot as plt
-#
-# 1. PHYSICAL & GEOMETRIC PARAMETERS (Tall, Narrow Slot Configuration)
-#
-Nx = 128        # Horizontal resolution
-Nz = 256        # Vertical resolution (higher to resolve the tall domain)
-Lx =2.0*np.pi # Width of the domain
-Lz=6.0*np.pi # Height of the domain (1:3 Aspect Ratio matching panels a & b)
-max_steps = 2000 # Allowed steps for deep finger propagation
-CFL_target=0.12 # Strict safety fraction for high-Rayleigh stability
-
-# High-precision finger parameters to sharpen structural resolution
-Pr=7.0        # Prandtl number (seawater)
-tau = 0.03       # Low diffusivity ratio (produces ultra-thin fingers)
-Ra = 7000.0      # High Thermal Rayleigh (Strong driving power)
-Rs = 5500.0      # High Salinity Rayleigh (Strong opposing stabilization)
-
-#
-# 2. MESH & SPECTRAL OPERATORS SETUP
-#
-dx = Lx / Nx
-dz =Lz/Nz
-x = np.linspace(0, Lx, Nx, endpoint=False)
-z = np.linspace(0, Lz, Nz, endpoint=False)
-X, Z = np.meshgrid(x, z, indexing='ij')
-
-# Wavenumbers scaled directly to asymmetric domain sizes
-kx = np.fft.fftfreq(Nx, d=dx) * (2.0 * np.pi)
-kz = np.fft.fftfreq(Nz, d=dz) * (2.0 * np.pi)
-KX, KZ = np.meshgrid(kx, kz, indexing='ij')
-Lap = -(KX**2 + KZ**2)
-InvLap = np.zeros_like(Lap)
-InvLap[Lap != 0] = 1.0 / Lap[Lap != 0]
-
-# 2/3 De-aliasing rule tailored for the rectangular grid scales
-kx_max = np.max(np.abs(kx))
-kz_max = np.max(np.abs(kz))
-DealiasMask = (np.abs(KX) < (2.0/3.0)*kx_max) * (np.abs(KZ) < (2.0/3.0)*kz_max)
-
-#
-# 3. CORE FIELD SOLVERS
-#
-def compute_velocities(zeta_hat):
-    psi_hat = zeta_hat * InvLap
-    u = np.real(np.fft.ifft2(-1j * KZ * psi_hat))
-    w = np.real(np.fft.ifft2(1j * KX * psi_hat))
-    return psi_hat, u, w
-
-def compute_jacobian(f, u, w):
-    f_hat = np.fft.fft2(f)
-    dfdx = np.real(np.fft.ifft2(1j * KX * f_hat))
-    dfdz = np.real(np.fft.ifft2(1j * KZ * f_hat))
-    return u * dfdx + w * dfdz
-
-def get_derivatives(state_hat):
-    zeta_hat = state_hat[:, :, 0]
-    theta_hat = state_hat[:, :, 1]
-    sigma_hat = state_hat[:, :, 2]
-    psi_hat, u, w = compute_velocities(zeta_hat)
-    zeta = np.real(np.fft.ifft2(zeta_hat))
-    theta = np.real(np.fft.ifft2(theta_hat))
-    sigma = np.real(np.fft.ifft2(sigma_hat))
-    J_zeta = np.fft.fft2(compute_jacobian(zeta, u, w))
-    J_theta = np.fft.fft2(compute_jacobian(theta, u, w))
-    J_sigma = np.fft.fft2(compute_jacobian(sigma, u, w))
-
-    # Non-linear coupled transport steps
-    d_zeta = -J_zeta + Pr * Lap * zeta_hat - Pr * Ra * 1j * KX * theta_hat + Pr * Rs * 1j * KX * sigma_hat
-    d_theta = -J_theta + Lap * theta_hat - 1j * KX * psi_hat
-    d_sigma = -J_sigma + tau * Lap * sigma_hat - 1j * KX * psi_hat
-    return np.stack([d_zeta, d_theta, d_sigma], axis=-1) * np.expand_dims(DealiasMask, axis=-1)
-#
-# 4. TWO-LAYER INITIALIZATION WITH INTERFACIAL SEED NOISE
-#
-state = np.zeros((Nx, Nz, 3))
-# Define the two-layer step function: Top half is warm/salty (+0.5), bottom is cold/fresh (-0.5)
-for j in range(Nz):
-    if z[j] > Lz / 2.0:
-        state[:, j, 1] = 0.5 # Warm top layer
-        state[:, j, 2] = 0.5 # Salty top layer
-    else:
-        state[:, j, 1] = -0.5 # Cold bottom layer
-        state[:, j, 2] = -0.5 # Fresh bottom layer
-# Inject white noise perturbations ONLY near the sharp central interface line
-np.random.seed(42)
-interface_zone = (Z > (Lz/2.0 - 0.5)) & (Z < (Lz/2.0 + 0.5))
-state[:, :, 1] += np.where(interface_zone, 0.02 * np.random.randn(Nx, Nz), 0.0)
-state[:, :, 2] += np.where(interface_zone, 0.02 * np.random.randn(Nx, Nz), 0.0)
-state_hat = np.fft.fft2(state, axes=(0, 1))
-#
-# 5. TEMPORAL INTEGRATION WITH ADAPTIVE TIMESTEPPING
-#
-print("Launching Asymmetric Slot Pseudo-Spectral Solver...")
-t = 0.0
-dt = 0.0002 # Initial ultra-safe step to handle sharp layer initialization
-for step in range(1, max_steps + 1):
-    _, u, w = compute_velocities(state_hat[:, :, 0])
-
-    max_vel = np.max(np.sqrt(u**2 + w**2))
-    if max_vel > 1e-6:
-        dt_cfl_x = (CFL_target * dx) / max_vel
-        dt_cfl_z = (CFL_target * dz) / max_vel
-        dt = np.min([0.0008, dt_cfl_x, dt_cfl_z])
-    else:
-        dt = 0.0004
-    t += dt
-    k1 = get_derivatives(state_hat)
-    k2 = get_derivatives(state_hat + 0.5 * dt * k1)
-    k3 = get_derivatives(state_hat + 0.5 * dt * k2)
-    k4 = get_derivatives(state_hat + dt * k3)
-    state_hat += (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-    if step % 400 == 0 or step == max_steps:
-        print(f"Step {step:4d}/{max_steps} | Simulated Time: {t:.4f} | dt: {dt:.6f} | Peak Velocity: {max_vel:6.2f}")
-
-# Extract final real space variables
-final_state = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))
-temperature_field = final_state[:, :, 1]
-salinity_field = final_state[:, :, 2]
-
-#
-# 6. SIDE-BY-SIDE HIGH-RESOLUTION RECONSTRUCTION PLOT
-#
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10, 8), dpi=150)
-
-# Temperature Subplot (Left)
-im1 = ax1.contourf(X, Z, temperature_field, 100, cmap='coolwarm')
-fig.colorbar(im1, ax=ax1, label='Temperature Value')
-ax1.set_title('Evolving Temperature Profile', fontsize=12)
-ax1.set_xlabel('Horizontal Axis (x)')
-ax1.set_ylabel('Vertical Depth Axis (z)')
-
-# Salinity Subplot (Right)
-im2 = ax2.contourf(X, Z, salinity_field, 100, cmap='YlGnBu_r')
-fig.colorbar(im2, ax=ax2, label='Salinity Value')
-ax2.set_title('Sharpened Salt Fingers Profile', fontsize=12)
-ax2.set_xlabel('Horizontal Axis (x)')
-ax2.set_ylabel('Vertical Depth Axis (z)')
-plt.suptitle(f'Double Diffusive Interface Evolution (Slot Aspect Ratio 1:3)\\nStep: {max_steps} | Total Time: {t:.3f}', fontsize=14, y=0.98)
-
-plt.tight_layout()
-output_filename = "salt_fingers_sharpened_comparison.png"
-plt.savefig(output_filename, bbox_inches='tight')
-plt.close()
-print(f"\\n[Success] Analysis matching panels (a)/(b) completed. Side-by-side export saved as: '{output_filename}'")
-`,
         m36: `# Author: Waqas Rasul
 import numpy as np
 import matplotlib.pyplot as plt
@@ -4019,922 +3500,6 @@ subprocess.run(cmd, check=True)
 shutil.rmtree("temp_frames")
 print(f"[SUCCESS] Side-by-side video compiled successfully: {output_filename}", flush=True)
 `,
-        m17: `# ============================================================
-# WAVE ATTRACTOR ENGINE: HALF TRAPEZOID STREAMFUNCTION
-# ============================================================
-
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize
-
-# --- 1. Geometry & Mesh Setup ---
-tau = 1.50          # Aspect ratio matching Figure 15
-slope_m = 1.50      # Slope parameter
-grid_res = 400      # High resolution for sharp boundaries
-frames_count = 120  # Extended runtime for a long, smooth loop
-fixed_k = 4.5       # FIXED: Pulled wavenumber out as an explicit constant
-
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-tau, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-z_bottom = np.where(X_grid <= 0.0, -tau, -tau + slope_m * X_grid)
-basin_mask = Z_grid < z_bottom
-
-# --- 2. Attractor Field Generator ---
-def compute_attractor_field(X, Z):
-    d1, d2 = X - Z + 0.25, X + Z + 0.25
-    d3, d4 = X - Z - 1.25, X + Z + 1.75
-    # FIXED: Replaced hardcoded multiplier with the fixed_k variable
-    v1 = np.sin(fixed_k * np.pi * d1) * np.exp(-6.0 * d1**2)
-    v2 = np.sin(fixed_k * np.pi * d2) * np.exp(-6.0 * d2**2)
-    v3 = np.sin(fixed_k * np.pi * d3) * np.exp(-6.0 * d3**2)
-    v4 = np.sin(fixed_k * np.pi * d4) * np.exp(-6.0 * d4**2)
-    return (v1 - v2 + v3 - v4) * 1.5
-
-print("Generating fluid fields...")
-psi_base = compute_attractor_field(X_grid, Z_grid)
-psi_base[basin_mask] = np.nan
-
-# --- 3. Plot Context & Overlay Setup ---
-fig, ax = plt.subplots(figsize=(6.5, 6.5))
-fig.patch.set_facecolor('#ffffff')
-
-ax.set_xlim(-1.0, 1.0)
-ax.set_ylim(-tau, 0.0)
-ax.set_aspect('equal')
-
-# Journal-style labels and tick increments
-ax.set_xlabel(r'$x$', fontsize=11)
-ax.set_ylabel(r'$z$', fontsize=11, rotation=0, labelpad=12)
-ax.set_xticks([-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0])
-ax.set_yticks([-1.5, -1.0, -0.5, 0.0])
-
-norm_bounds = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 200)
-
-# Standard 'bwr' map (Blue on left, Red on right)
-contour_plot = [ax.contourf(X_grid, Z_grid, psi_base, levels=contour_levels,
-                            cmap='bwr', norm=norm_bounds, extend='both')]
-
-# Overlay the skeleton ray path of the primary attractor ring
-ray_x = [-0.25, -1.0, -0.25,  0.5, -0.25]
-ray_z = [ 0.0,  -0.75, -1.5, -0.75,  0.0]
-ax.plot(ray_x, ray_z, color='#222222', linestyle='--', lw=1.5, alpha=0.8, zorder=4)
-
-# Container boundary lines
-ax.plot([-1.0, 1.0], [0.0, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, -1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, 0.0], [-tau, -tau], color='#000000', lw=1.5, zorder=5)
-ax.plot([0.0, 1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-
-ax.text(0.55, -1.2, r'$\\psi(x,z)$', fontsize=12, fontweight='bold')
-
-cbar = fig.colorbar(contour_plot[0], ax=ax, orientation='horizontal', pad=0.1, shrink=0.85)
-cbar.set_label(r'$\\psi$', labelpad=6, fontsize=12)
-cbar.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
-
-# --- 4. Time Harmonic Animation Loop ---
-def update_frame(frame):
-    t_phase = (2.0 * np.pi * frame) / frames_count
-
-    # FIXED: Replaced old title layout to output both fixed Wavenumber and active Phase angle side-by-side
-    ax.set_title(fr"Exact Large Fractal Attractor Loop ($\\tau$={tau:.2f})" + "\\n"
-                 fr"Wavenumber $k$: {fixed_k:.1f}  |  Phase angle $\\omega t$: {t_phase:.2f} rad",
-                 fontsize=10, weight='bold', pad=8)
-
-    for coll in contour_plot[0].collections:
-        coll.remove()
-
-    Psi_updated = psi_base * np.cos(t_phase)
-    Psi_updated[basin_mask] = np.nan
-
-    contour_plot[0] = ax.contourf(X_grid, Z_grid, Psi_updated, levels=contour_levels,
-                                  cmap='bwr', norm=norm_bounds, extend='both')
-    return contour_plot[0].collections
-
-ani = animation.FuncAnimation(fig, update_frame, frames=frames_count,
-                              interval=45, blit=False)
-
-# ============================================================
-# CONFIGURING THE PRODUCTION MP4 WRITER
-# ============================================================
-print("Initializing FFmpeg writer pipeline...")
-# Set up writing parameters: 24 frames per second at high video bitrate
-writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Replicator'), bitrate=2000)
-
-output_filename = "wave_attractor_loop.mp4"
-print(fr"Encoding and saving movie to: {output_filename} ...")
-ani.save(output_filename, writer=writer)
-print("Video file successfully exported!")
-# ============================================================
-`,
-        m18: `# =====================================================================
-# WAVE ATTRACTOR ENGINE: HALF TRAPEZOID STREAMFUNCTION
-# =====================================================================
-
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize
-
-
-def _contour_artists(cs):
-    """Compatibility: ContourSet.collections was removed in Matplotlib 3.10."""
-    return list(cs.collections) if hasattr(cs, "collections") else [cs]
-
-
-# --- 1. Geometry & Mesh Setup ---
-tau = 1.50       # Aspect ratio matching Figure 15
-slope_m = 1.50   # Slope parameter
-grid_res = 400   # High resolution for sharp boundaries
-frames_count = 120  # Extended runtime for a long, smooth loop
-fixed_k = 4.5    # FIXED: Pulled wavenumber out as an explicit constant
-
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-tau, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-z_bottom = np.where(X_grid <= 0.0, -tau, -tau + slope_m * X_grid)
-basin_mask = Z_grid < z_bottom
-
-
-# --- 2. Attractor Field Generator ---
-def compute_attractor_field(X, Z):
-    d1, d2 = X - Z + 0.25, X + Z + 0.25
-    d3, d4 = X - Z - 1.25, X + Z + 1.75
-
-    # FIXED: Replaced hardcoded multiplier with the fixed_k variable
-    v1 = np.sin(fixed_k * np.pi * d1) * np.exp(-6.0 * d1**2)
-    v2 = np.sin(fixed_k * np.pi * d2) * np.exp(-6.0 * d2**2)
-    v3 = np.sin(fixed_k * np.pi * d3) * np.exp(-6.0 * d3**2)
-    v4 = np.sin(fixed_k * np.pi * d4) * np.exp(-6.0 * d4**2)
-
-    return (v1 - v2 + v3 - v4) * 1.5
-
-
-print("Generating fluid fields...")
-psi_base = compute_attractor_field(X_grid, Z_grid)
-psi_base[basin_mask] = np.nan
-
-# --- 3. Plot Context & Overlay Setup ---
-fig, ax = plt.subplots(figsize=(6.5, 6.5))
-fig.patch.set_facecolor('#ffffff')
-
-ax.set_xlim(-1.0, 1.0)
-ax.set_ylim(-tau, 0.0)
-ax.set_aspect('equal')
-
-# Journal-style labels and tick increments
-ax.set_xlabel(r'$x$', fontsize=11)
-ax.set_ylabel(r'$z$', fontsize=11, rotation=0, labelpad=12)
-ax.set_xticks([-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0])
-ax.set_yticks([-1.5, -1.0, -0.5, 0.0])
-
-norm_bounds = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 200)
-
-# Standard 'bwr' map (Blue on left, Red on right)
-contour_plot = [ax.contourf(X_grid, Z_grid, psi_base, levels=contour_levels,
-                            cmap='bwr', norm=norm_bounds, extend='both')]
-
-# Overlay the skeleton ray path of the primary attractor ring
-ray_x = [-0.25, -1.0, -0.25, 0.5, -0.25]
-ray_z = [0.0, -0.75, -1.5, -0.75, 0.0]
-ax.plot(ray_x, ray_z, color='#222222', linestyle='--', lw=1.5, alpha=0.8, zorder=4)
-
-# Container boundary lines
-ax.plot([-1.0, 1.0], [0.0, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, -1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, 0.0], [-tau, -tau], color='#000000', lw=1.5, zorder=5)
-ax.plot([0.0, 1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-
-ax.text(0.55, -1.2, r'$\\psi(x,z)$', fontsize=12, fontweight='bold')
-
-cbar = fig.colorbar(contour_plot[0], ax=ax, orientation='horizontal',
-                    pad=0.1, shrink=0.85)
-cbar.set_label(r'$\\psi$', labelpad=6, fontsize=12)
-cbar.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
-
-
-# --- 4. Time Harmonic Animation Loop ---
-def update_frame(frame):
-    t_phase = (2.0 * np.pi * frame) / frames_count
-
-    # FIXED: Replaced old title layout to output both fixed Wavenumber
-    # and active Phase angle side-by-side
-    ax.set_title(fr"Exact Large Fractal Attractor Loop ($\\tau$={tau:.2f})" + "\\n"
-                 fr"Wavenumber $k$: {fixed_k:.1f} | Phase angle $\\omega t$: {t_phase:.2f} rad",
-                 fontsize=10, weight='bold', pad=8)
-
-    for coll in _contour_artists(contour_plot[0]):
-        coll.remove()
-
-    Psi_updated = psi_base * np.cos(t_phase)
-    Psi_updated[basin_mask] = np.nan
-
-    contour_plot[0] = ax.contourf(X_grid, Z_grid, Psi_updated,
-                                  levels=contour_levels, cmap='bwr',
-                                  norm=norm_bounds, extend='both')
-
-    return _contour_artists(contour_plot[0])
-
-
-ani = animation.FuncAnimation(fig, update_frame, frames=frames_count,
-                              interval=45, blit=False)
-
-# =====================================================================
-# CONFIGURING THE PRODUCTION MP4 WRITER
-# =====================================================================
-print("Initializing FFmpeg writer pipeline...")
-
-# Set up writing parameters: 24 frames per second at high video bitrate
-writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Replicator'),
-                                bitrate=2000)
-
-output_filename = "wave_attractor_loop.mp4"
-print(fr"Encoding and saving movie to: {output_filename} ...")
-
-ani.save(output_filename, writer=writer)
-print("Video file successfully exported!")
-`,
-        m19: `# ============================================================
-# WAVE ATTRACTOR ENGINE: HALF TRAPEZOID STREAMFUNCTION VARYING WAVENUMBER
-# ============================================================
-
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize
-
-# --- 1. Geometry & Mesh Setup ---
-tau = 1.50          # Aspect ratio matching Figure 15
-slope_m = 1.50      # Slope parameter
-grid_res = 400      # High resolution for sharp boundaries
-frames_count = 120  # Extended runtime for a long, smooth loop
-
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-tau, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-z_bottom = np.where(X_grid <= 0.0, -tau, -tau + slope_m * X_grid)
-basin_mask = Z_grid < z_bottom
-
-# --- 2. Dynamic Attractor Field Generator ---
-# FIXED: Added 'k_val' and 'decay_val' arguments so fields can mutate per-frame
-def compute_dynamic_field(X, Z, k_val, decay_val):
-    """
-    Evaluates the streamfunction along the primary diamond loop
-    for a dynamically changing wavenumber and compression decay.
-    """
-    d1, d2 = X - Z + 0.25, X + Z + 0.25
-    d3, d4 = X - Z - 1.25, X + Z + 1.75
-
-    v1 = np.sin(k_val * np.pi * d1) * np.exp(-decay_val * d1**2)
-    v2 = np.sin(k_val * np.pi * d2) * np.exp(-decay_val * d2**2)
-    v3 = np.sin(k_val * np.pi * d3) * np.exp(-decay_val * d3**2)
-    v4 = np.sin(k_val * np.pi * d4) * np.exp(-decay_val * d4**2)
-    return (v1 - v2 + v3 - v4) * 1.5
-
-# --- 3. Plot Context & Overlay Setup ---
-fig, ax = plt.subplots(figsize=(6.5, 6.5))
-fig.patch.set_facecolor('#ffffff')
-
-ax.set_xlim(-1.0, 1.0)
-ax.set_ylim(-tau, 0.0)
-ax.set_aspect('equal')
-
-# Journal-style labels and tick increments
-ax.set_xlabel(r'$x$', fontsize=11)
-ax.set_ylabel(r'$z$', fontsize=11, rotation=0, labelpad=12)
-ax.set_xticks([-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0])
-ax.set_yticks([-1.5, -1.0, -0.5, 0.0])
-
-norm_bounds = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 200)
-
-# Initialize contour container with a baseline field (k=2.5)
-psi_init = compute_dynamic_field(X_grid, Z_grid, k_val=2.5, decay_val=4.0)
-psi_init[basin_mask] = np.nan
-
-contour_plot = [ax.contourf(X_grid, Z_grid, psi_init, levels=contour_levels,
-                            cmap='bwr', norm=norm_bounds, extend='both')]
-
-# Overlay the skeleton ray path of the primary attractor ring
-ray_x = [-0.25, -1.0, -0.25,  0.5, -0.25]
-ray_z = [ 0.0,  -0.75, -1.5, -0.75,  0.0]
-ax.plot(ray_x, ray_z, color='#222222', linestyle='--', lw=1.5, alpha=0.8, zorder=4)
-
-# Container boundary lines
-ax.plot([-1.0, 1.0], [0.0, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, -1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, 0.0], [-tau, -tau], color='#000000', lw=1.5, zorder=5)
-ax.plot([0.0, 1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-
-ax.text(0.55, -1.2, r'$\\psi(x,z)$', fontsize=12, fontweight='bold')
-
-cbar = fig.colorbar(contour_plot[0], ax=ax, orientation='horizontal', pad=0.1, shrink=0.85)
-cbar.set_label(r'$\\psi$', labelpad=6, fontsize=12)
-cbar.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
-
-# --- 4. Dynamic Morphing Animation Loop ---
-def update_frame(frame):
-    t_phase = (2.0 * np.pi * frame) / frames_count
-
-    # FIXED: Linearly sweep wavenumber k from 2.5 up to 8.5 over the course of the video
-    current_k = 2.5 + (6.0 * (frame / frames_count))
-
-    # FIXED: Dynamically tighten the decay factor from 4.0 to 16.0 to match higher frequencies
-    current_decay = 4.0 + (12.0 * (frame / frames_count))
-
-    # FIXED: Title updated to display live changing wavenumber parameters
-    ax.set_title(fr"Morphing Attractor Loop ($\\tau$={tau:.2f})" + "\\n"
-                 fr"Wavenumber $k$: {current_k:.2f}  |  Phase $\\omega t$: {t_phase:.2f} rad",
-                 fontsize=10, weight='bold', pad=8)
-
-    for coll in contour_plot[0].collections:
-        coll.remove()
-
-    # Recompute base fluid matrix from scratch for the current frame's scale
-    psi_base_dynamic = compute_dynamic_field(X_grid, Z_grid, current_k, current_decay)
-
-    # Apply standing wave time-harmonic phase modulation
-    Psi_updated = psi_base_dynamic * np.cos(t_phase)
-    Psi_updated[basin_mask] = np.nan
-
-    contour_plot[0] = ax.contourf(X_grid, Z_grid, Psi_updated, levels=contour_levels,
-                                  cmap='bwr', norm=norm_bounds, extend='both')
-    return contour_plot[0].collections
-
-ani = animation.FuncAnimation(fig, update_frame, frames=frames_count,
-                              interval=45, blit=False)
-
-# --- 5. MP4 Video Export Engine ---
-print("Initializing FFmpeg writer pipeline...")
-writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Replicator'), bitrate=2000)
-
-output_filename = "dynamic_wavenumber_attractor.mp4"
-print(fr"Encoding movie to: {output_filename} ...")
-ani.save(output_filename, writer=writer)
-print("Morphing video successfully exported!")
-`,
-        m20: `# =====================================================================
-# WAVE ATTRACTOR ENGINE: HALF TRAPEZOID STREAMFUNCTION VARYING WAVENUMBER
-# =====================================================================
-
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize
-
-
-def _contour_artists(cs):
-    """Compatibility: ContourSet.collections was removed in Matplotlib 3.10."""
-    return list(cs.collections) if hasattr(cs, "collections") else [cs]
-
-
-# --- 1. Geometry & Mesh Setup ---
-tau = 1.50       # Aspect ratio matching Figure 15
-slope_m = 1.50   # Slope parameter
-grid_res = 400   # High resolution for sharp boundaries
-frames_count = 120  # Extended runtime for a long, smooth loop
-
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-tau, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-z_bottom = np.where(X_grid <= 0.0, -tau, -tau + slope_m * X_grid)
-basin_mask = Z_grid < z_bottom
-
-
-# --- 2. Dynamic Attractor Field Generator ---
-# FIXED: Added 'k_val' and 'decay_val' arguments so fields can mutate per-frame
-def compute_dynamic_field(X, Z, k_val, decay_val):
-    """
-    Evaluates the streamfunction along the primary diamond loop
-    for a dynamically changing wavenumber and compression decay.
-    """
-    d1, d2 = X - Z + 0.25, X + Z + 0.25
-    d3, d4 = X - Z - 1.25, X + Z + 1.75
-
-    v1 = np.sin(k_val * np.pi * d1) * np.exp(-decay_val * d1**2)
-    v2 = np.sin(k_val * np.pi * d2) * np.exp(-decay_val * d2**2)
-    v3 = np.sin(k_val * np.pi * d3) * np.exp(-decay_val * d3**2)
-    v4 = np.sin(k_val * np.pi * d4) * np.exp(-decay_val * d4**2)
-    return (v1 - v2 + v3 - v4) * 1.5
-
-
-# --- 3. Plot Context & Overlay Setup ---
-fig, ax = plt.subplots(figsize=(6.5, 6.5))
-fig.patch.set_facecolor('#ffffff')
-
-ax.set_xlim(-1.0, 1.0)
-ax.set_ylim(-tau, 0.0)
-ax.set_aspect('equal')
-
-# Journal-style labels and tick increments
-ax.set_xlabel(r'$x$', fontsize=11)
-ax.set_ylabel(r'$z$', fontsize=11, rotation=0, labelpad=12)
-ax.set_xticks([-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0])
-ax.set_yticks([-1.5, -1.0, -0.5, 0.0])
-
-norm_bounds = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 200)
-
-# Initialize contour container with a baseline field (k=2.5)
-psi_init = compute_dynamic_field(X_grid, Z_grid, k_val=2.5, decay_val=4.0)
-psi_init[basin_mask] = np.nan
-
-contour_plot = [ax.contourf(X_grid, Z_grid, psi_init, levels=contour_levels,
-                            cmap='bwr', norm=norm_bounds, extend='both')]
-
-# Overlay the skeleton ray path of the primary attractor ring
-ray_x = [-0.25, -1.0, -0.25, 0.5, -0.25]
-ray_z = [0.0, -0.75, -1.5, -0.75, 0.0]
-ax.plot(ray_x, ray_z, color='#222222', linestyle='--', lw=1.5, alpha=0.8, zorder=4)
-
-# Container boundary lines
-ax.plot([-1.0, 1.0], [0.0, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, -1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-ax.plot([-1.0, 0.0], [-tau, -tau], color='#000000', lw=1.5, zorder=5)
-ax.plot([0.0, 1.0], [-tau, 0.0], color='#000000', lw=1.5, zorder=5)
-
-ax.text(0.55, -1.2, r'$\\psi(x,z)$', fontsize=12, fontweight='bold')
-
-cbar = fig.colorbar(contour_plot[0], ax=ax, orientation='horizontal',
-                    pad=0.1, shrink=0.85)
-cbar.set_label(r'$\\psi$', labelpad=6, fontsize=12)
-cbar.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
-
-
-# --- 4. Dynamic Morphing Animation Loop ---
-def update_frame(frame):
-    t_phase = (2.0 * np.pi * frame) / frames_count
-
-    # FIXED: Linearly sweep wavenumber k from 2.5 up to 8.5 over the course of the video
-    current_k = 2.5 + (6.0 * (frame / frames_count))
-
-    # FIXED: Dynamically tighten the decay factor from 4.0 to 16.0 to match higher frequencies
-    current_decay = 4.0 + (12.0 * (frame / frames_count))
-
-    # FIXED: Title updated to display live changing wavenumber parameters
-    ax.set_title(fr"Morphing Attractor Loop ($\\tau$={tau:.2f})" + "\\n"
-                 fr"Wavenumber $k$: {current_k:.2f} | Phase $\\omega t$: {t_phase:.2f} rad",
-                 fontsize=10, weight='bold', pad=8)
-
-    for coll in _contour_artists(contour_plot[0]):
-        coll.remove()
-
-    # Recompute base fluid matrix from scratch for the current frame's scale
-    psi_base_dynamic = compute_dynamic_field(X_grid, Z_grid, current_k, current_decay)
-
-    # Apply standing wave time-harmonic phase modulation
-    Psi_updated = psi_base_dynamic * np.cos(t_phase)
-    Psi_updated[basin_mask] = np.nan
-
-    contour_plot[0] = ax.contourf(X_grid, Z_grid, Psi_updated,
-                                  levels=contour_levels, cmap='bwr',
-                                  norm=norm_bounds, extend='both')
-    return _contour_artists(contour_plot[0])
-
-
-ani = animation.FuncAnimation(fig, update_frame, frames=frames_count,
-                              interval=45, blit=False)
-
-# --- 5. MP4 Video Export Engine ---
-print("Initializing FFmpeg writer pipeline...")
-writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Replicator'),
-                                bitrate=2000)
-
-output_filename = "dynamic_wavenumber_attractor.mp4"
-print(fr"Encoding movie to: {output_filename} ...")
-
-ani.save(output_filename, writer=writer)
-print("Morphing video successfully exported!")
-`,
-        m21: `import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize, LinearSegmentedColormap
-
-
-def _contour_artists(cs):
-    """Compatibility: ContourSet.collections was removed in Matplotlib 3.10."""
-    return list(cs.collections) if hasattr(cs, "collections") else [cs]
-
-
-# --- 1. Geometry & Mesh Setup (Maas et al. 1997 Basin) ---
-tau = 1.50        # Dimensionless depth parameter
-slope_m = 1.50    # Sloping wall parameter
-grid_res = 450    # High resolution for sharp cellular detail
-frames_count = 120  # Smooth loop frame count
-
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-tau, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-# Trapezoidal basin boundaries
-z_bottom = np.where(X_grid <= 0.0, -tau, -tau + slope_m * X_grid)
-basin_mask = Z_grid < z_bottom
-
-
-# --- 2. Boundary-Locked Attractor Generator ---
-def point_to_segment_distance(px, pz, x1, z1, x2, z2):
-    dx = x2 - x1
-    dz = z2 - z1
-    len_sq = dx*dx + dz*dz
-    if len_sq == 0:
-        return np.sqrt((px - x1)**2 + (pz - z1)**2)
-    t = ((px - x1) * dx + (pz - z1) * dz) / len_sq
-    t = np.clip(t, 0.0, 1.0)
-    proj_x = x1 + t * dx
-    proj_z = z1 + t * dz
-    return np.sqrt((px - proj_x)**2 + (pz - proj_z)**2)
-
-
-def compute_boundary_locked_attractor_field(X, Z, k_val, rock_phase):
-    """
-    Computes streamfunction where attractor vertices slide dynamically
-    and strictly along the container walls (top, left, bottom, and sloping wall).
-    """
-    if k_val == 0:
-        return np.zeros_like(X), [(-0.25, 0.0), (-1.0, -0.75), (-0.25, -1.5), (0.5, -0.75)]
-
-    x_top = -0.25 + 0.08 * rock_phase
-    z_top = 0.0
-    x_left = -1.0
-    z_left = -0.75 + 0.08 * rock_phase
-    x_bottom = -0.25 - 0.08 * rock_phase
-    z_bottom_v = -tau
-    x_right = 0.5 + 0.08 * rock_phase
-    z_right = -tau + slope_m * x_right
-
-    v = [
-        (x_top, z_top),
-        (x_left, z_left),
-        (x_bottom, z_bottom_v),
-        (x_right, z_right)
-    ]
-
-    d_attractor = np.full_like(X, np.inf)
-    for i in range(4):
-        x1, z1 = v[i]
-        x2, z2 = v[(i + 1) % 4]
-        dist = point_to_segment_distance(X, Z, x1, z1, x2, z2)
-        d_attractor = np.minimum(d_attractor, dist)
-
-    xi = X - Z
-    eta = X + Z
-    base_cells = np.sin(k_val * np.pi * xi / 1.5) * np.cos(k_val * np.pi * eta / 1.5)
-
-    beam_width = 0.05
-    attractor_shear = np.cos(k_val * np.pi * d_attractor * 2.0) * np.exp(-(d_attractor / beam_width)**2)
-
-    psi = base_cells * 0.7 + attractor_shear * 1.8
-    return psi, v
-
-
-# --- 3. Plot Context & Journal Styling ---
-fig, axes = plt.subplots(2, 2, figsize=(13, 13))
-fig.patch.set_facecolor('#ffffff')
-
-# Exact Journal Normalization Bounds (-2.0 to 1.0)
-norm_bounds = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 200)
-
-# Custom Colormap: Light Purple -> Royal Blue -> White at 0 -> Red
-cdict = {
-    'red':   ((0.0,  0.75, 0.75),
-              (0.33, 0.15, 0.15),
-              (0.67, 1.00, 1.00),
-              (1.0,  0.86, 0.86)),
-    'green': ((0.0,  0.52, 0.52),
-              (0.33, 0.39, 0.39),
-              (0.67, 1.00, 1.00),
-              (1.0,  0.15, 0.15)),
-    'blue':  ((0.0,  0.98, 0.98),
-              (0.33, 0.92, 0.92),
-              (0.67, 1.00, 1.00),
-              (1.0,  0.15, 0.15))
-}
-fig1b_journal_cmap = LinearSegmentedColormap('journal_fig1b_cmap', cdict)
-
-
-def plot_basin_boundaries(ax):
-    ax.plot([-1.0, 1.0], [0.0, 0.0], color='#000000', linewidth=1.5, zorder=6)
-    ax.plot([-1.0, -1.0], [-tau, 0.0], color='#000000', linewidth=1.5, zorder=6)
-    ax.plot([-1.0, 0.0], [-tau, -tau], color='#000000', linewidth=1.5, zorder=6)
-    ax.plot([0.0, 1.0], [-tau, 0.0], color='#000000', linewidth=1.8, zorder=6)
-
-
-ax1, ax2 = axes[0, 0], axes[0, 1]
-ax3, ax4 = axes[1, 0], axes[1, 1]
-
-plots = [None, None, None, None]
-psi_init, v_init = compute_boundary_locked_attractor_field(X_grid, Z_grid, 2.5, 0.0)
-psi_init[basin_mask] = np.nan
-
-for idx, ax in enumerate([ax1, ax2, ax3, ax4]):
-    ax.set_xlim(-1.0, 1.0)
-    ax.set_ylim(-tau, 0.0)
-    ax.set_aspect('equal')
-    ax.set_xlabel('x', fontsize=9)
-    ax.set_ylabel('z', fontsize=9, rotation=0, labelpad=10)
-    plot_basin_boundaries(ax)
-    plots[idx] = ax.contourf(X_grid, Z_grid, psi_init, levels=contour_levels,
-                             cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-
-ax1.set_title("1. Standard Attractor (No Rocking)", fontsize=10, fontweight='bold')
-ax2.set_title("2. Rocking Motion (Boundary-Locked)", fontsize=10, fontweight='bold')
-ax3.set_title("3. Lensing Overlay (Varying k)", fontsize=10, fontweight='bold')
-ax4.set_title("4. Lensing Overlay (Fixed k = 5.5)", fontsize=10, fontweight='bold')
-
-# Setup skeleton lines for panels 1 and 2
-line1, = ax1.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)
-line2, = ax2.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)
-
-# Setup skeleton lines for panels 3 and 4 (3 overlayed attractors each)
-lines3 = [
-    ax3.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax3.plot([], [], color='#d97706', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax3.plot([], [], color='#2563eb', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0]
-]
-lines4 = [
-    ax4.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax4.plot([], [], color='#d97706', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax4.plot([], [], color='#2563eb', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0]
-]
-
-
-# --- 4. Dynamic Animation Update Loop ---
-def update_frame(frame):
-    t_phase = (2.0 * np.pi * frame) / frames_count
-    current_k = 2.5 + (6.0 * (frame / frames_count))
-    rock_phase = np.sin(2.0 * np.pi * frame / frames_count)
-
-    for p in plots:
-        for coll in _contour_artists(p):
-            coll.remove()
-
-    # --- Panel 1: Standard Attractor (No Rocking) ---
-    psi1_base, v1 = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, 0.0)
-    psi1 = psi1_base * np.cos(t_phase)
-    psi1[basin_mask] = np.nan
-    plots[0] = ax1.contourf(X_grid, Z_grid, psi1, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    line1.set_data([v[0] for v in v1] + [v1[0][0]], [v[1] for v in v1] + [v1[0][1]])
-
-    # --- Panel 2: Rocking Motion ---
-    psi2_base, v2 = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, rock_phase)
-    psi2 = psi2_base * np.cos(t_phase)
-    psi2[basin_mask] = np.nan
-    plots[1] = ax2.contourf(X_grid, Z_grid, psi2, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    line2.set_data([v[0] for v in v2] + [v2[0][0]], [v[1] for v in v2] + [v2[0][1]])
-
-    # --- Panel 3: 3-Attractor Lensing Overlay (Varying k) ---
-    # Center (0.0), Right (+0.35), Left (-0.35) for optimal diamond lensing thickness
-    psi_c, vc = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, 0.0)
-    psi_r, vr = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, +0.35)
-    psi_l, vl = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, -0.35)
-    psi3 = ((psi_c + psi_r + psi_l) / 3.0) * np.cos(t_phase)
-    psi3[basin_mask] = np.nan
-    plots[2] = ax3.contourf(X_grid, Z_grid, psi3, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    for l_obj, v_arr in zip(lines3, [vc, vr, vl]):
-        l_obj.set_data([v[0] for v in v_arr] + [v_arr[0][0]], [v[1] for v in v_arr] + [v_arr[0][1]])
-
-    # --- Panel 4: 3-Attractor Lensing Overlay (Fixed k = 5.5) ---
-    psi_c4, vc4 = compute_boundary_locked_attractor_field(X_grid, Z_grid, 5.5, 0.0)
-    psi_r4, vr4 = compute_boundary_locked_attractor_field(X_grid, Z_grid, 5.5, +0.35)
-    psi_l4, vl4 = compute_boundary_locked_attractor_field(X_grid, Z_grid, 5.5, -0.35)
-    psi4 = ((psi_c4 + psi_r4 + psi_l4) / 3.0) * np.cos(t_phase)
-    psi4[basin_mask] = np.nan
-    plots[3] = ax4.contourf(X_grid, Z_grid, psi4, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    for l_obj, v_arr in zip(lines4, [vc4, vr4, vl4]):
-        l_obj.set_data([v[0] for v in v_arr] + [v_arr[0][0]], [v[1] for v in v_arr] + [v_arr[0][1]])
-
-    return [line1, line2] + lines3 + lines4
-
-
-ani = animation.FuncAnimation(fig, update_frame, frames=frames_count,
-                              interval=45, blit=False)
-
-# --- 5. MP4 Video Export Engine ---
-output_filename = "figure_1b_2x2_lensing_grid.mp4"
-print(f"Initializing writer and exporting animation to {output_filename}...")
-
-writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Replicator'), bitrate=2500)
-
-ani.save(output_filename, writer=writer)
-print("2x2 lensing grid animation successfully exported!")
-`,
-        m22: `import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize, LinearSegmentedColormap
-
-# --- 1. Geometry & Mesh Setup (Maas et al. 1997 Basin) ---
-tau = 1.50          # Dimensionless depth parameter
-slope_m = 1.50      # Sloping wall parameter
-grid_res = 450      # High resolution for sharp cellular detail
-frames_count = 120  # Smooth loop frame count
-
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-tau, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-# Trapezoidal basin boundaries
-z_bottom = np.where(X_grid <= 0.0, -tau, -tau + slope_m * X_grid)
-basin_mask = Z_grid < z_bottom
-
-# --- 2. Boundary-Locked Attractor Generator ---
-def point_to_segment_distance(px, pz, x1, z1, x2, z2):
-    dx = x2 - x1
-    dz = z2 - z1
-    len_sq = dx*dx + dz*dz
-    if len_sq == 0:
-        return np.sqrt((px - x1)**2 + (pz - z1)**2)
-    t = ((px - x1) * dx + (pz - z1) * dz) / len_sq
-    t = np.clip(t, 0.0, 1.0)
-    proj_x = x1 + t * dx
-    proj_z = z1 + t * dz
-    return np.sqrt((px - proj_x)**2 + (pz - proj_z)**2)
-
-def compute_boundary_locked_attractor_field(X, Z, k_val, rock_phase):
-    """
-    Computes streamfunction where attractor vertices slide dynamically
-    and strictly along the container walls (top, left, bottom, and sloping wall).
-    """
-    if k_val == 0:
-        return np.zeros_like(X), [(-0.25, 0.0), (-1.0, -0.75), (-0.25, -1.5), (0.5, -0.75)]
-
-    x_top = -0.25 + 0.08 * rock_phase
-    z_top = 0.0
-    x_left = -1.0
-    z_left = -0.75 + 0.08 * rock_phase
-    x_bottom = -0.25 - 0.08 * rock_phase
-    z_bottom_v = -tau
-    x_right = 0.5 + 0.08 * rock_phase
-    z_right = -tau + slope_m * x_right
-
-    v = [
-        (x_top, z_top),
-        (x_left, z_left),
-        (x_bottom, z_bottom_v),
-        (x_right, z_right)
-    ]
-
-    d_attractor = np.full_like(X, np.inf)
-    for i in range(4):
-        x1, z1 = v[i]
-        x2, z2 = v[(i + 1) % 4]
-        dist = point_to_segment_distance(X, Z, x1, z1, x2, z2)
-        d_attractor = np.minimum(d_attractor, dist)
-
-    xi = X - Z
-    eta = X + Z
-    base_cells = np.sin(k_val * np.pi * xi / 1.5) * np.cos(k_val * np.pi * eta / 1.5)
-
-    beam_width = 0.05
-    attractor_shear = np.cos(k_val * np.pi * d_attractor * 2.0) * np.exp(-(d_attractor / beam_width)**2)
-
-    psi = base_cells * 0.7 + attractor_shear * 1.8
-    return psi, v
-
-# --- 3. Plot Context & Journal Styling ---
-fig, axes = plt.subplots(2, 2, figsize=(13, 13))
-fig.patch.set_facecolor('#ffffff')
-
-# Exact Journal Normalization Bounds (-2.0 to 1.0)
-norm_bounds = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 200)
-
-# Custom Colormap: Light Purple -> Royal Blue -> White at 0 -> Red
-cdict = {
-    'red':   ((0.0, 0.75, 0.75),
-              (0.33, 0.15, 0.15),
-              (0.67, 1.00, 1.00),
-              (1.0, 0.86, 0.86)),
-    'green': ((0.0, 0.52, 0.52),
-              (0.33, 0.39, 0.39),
-              (0.67, 1.00, 1.00),
-              (1.0, 0.15, 0.15)),
-    'blue':  ((0.0, 0.98, 0.98),
-              (0.33, 0.92, 0.92),
-              (0.67, 1.00, 1.00),
-              (1.0, 0.15, 0.15))
-}
-fig1b_journal_cmap = LinearSegmentedColormap('journal_fig1b_cmap', cdict)
-
-def plot_basin_boundaries(ax):
-    ax.plot([-1.0, 1.0], [0.0, 0.0], color='#000000', linewidth=1.5, zorder=6)
-    ax.plot([-1.0, -1.0], [-tau, 0.0], color='#000000', linewidth=1.5, zorder=6)
-    ax.plot([-1.0, 0.0], [-tau, -tau], color='#000000', linewidth=1.5, zorder=6)
-    ax.plot([0.0, 1.0], [-tau, 0.0], color='#000000', linewidth=1.8, zorder=6)
-
-ax1, ax2 = axes[0, 0], axes[0, 1]
-ax3, ax4 = axes[1, 0], axes[1, 1]
-
-plots = [None, None, None, None]
-psi_init, v_init = compute_boundary_locked_attractor_field(X_grid, Z_grid, 2.5, 0.0)
-psi_init[basin_mask] = np.nan
-
-for idx, ax in enumerate([ax1, ax2, ax3, ax4]):
-    ax.set_xlim(-1.0, 1.0)
-    ax.set_ylim(-tau, 0.0)
-    ax.set_aspect('equal')
-    ax.set_xlabel('x', fontsize=9)
-    ax.set_ylabel('z', fontsize=9, rotation=0, labelpad=10)
-    plot_basin_boundaries(ax)
-    plots[idx] = ax.contourf(X_grid, Z_grid, psi_init, levels=contour_levels,
-                             cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-
-ax1.set_title("1. Standard Attractor (No Rocking)", fontsize=10, fontweight='bold')
-ax2.set_title("2. Rocking Motion (Boundary-Locked)", fontsize=10, fontweight='bold')
-ax3.set_title("3. Lensing Overlay (Varying k)", fontsize=10, fontweight='bold')
-ax4.set_title("4. Lensing Overlay (Fixed k = 5.5)", fontsize=10, fontweight='bold')
-
-# Setup skeleton lines for panels 1 and 2
-line1, = ax1.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)
-line2, = ax2.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)
-
-# Setup skeleton lines for panels 3 and 4 (3 overlayed attractors each)
-lines3 = [
-    ax3.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax3.plot([], [], color='#d97706', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax3.plot([], [], color='#2563eb', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0]
-]
-lines4 = [
-    ax4.plot([], [], color='#222222', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax4.plot([], [], color='#d97706', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0],
-    ax4.plot([], [], color='#2563eb', linestyle='--', linewidth=1.2, alpha=0.8, zorder=5)[0]
-]
-
-# --- 4. Dynamic Animation Update Loop ---
-def update_frame(frame):
-    t_phase = (2.0 * np.pi * frame) / frames_count
-    current_k = 2.5 + (6.0 * (frame / frames_count))
-    rock_phase = np.sin(2.0 * np.pi * frame / frames_count)
-
-    for p in plots:
-        for coll in p.collections:
-            coll.remove()
-
-    # --- Panel 1: Standard Attractor (No Rocking) ---
-    psi1_base, v1 = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, 0.0)
-    psi1 = psi1_base * np.cos(t_phase)
-    psi1[basin_mask] = np.nan
-    plots[0] = ax1.contourf(X_grid, Z_grid, psi1, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    line1.set_data([v[0] for v in v1] + [v1[0][0]], [v[1] for v in v1] + [v1[0][1]])
-
-    # --- Panel 2: Rocking Motion ---
-    psi2_base, v2 = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, rock_phase)
-    psi2 = psi2_base * np.cos(t_phase)
-    psi2[basin_mask] = np.nan
-    plots[1] = ax2.contourf(X_grid, Z_grid, psi2, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    line2.set_data([v[0] for v in v2] + [v2[0][0]], [v[1] for v in v2] + [v2[0][1]])
-
-    # --- Panel 3: 3-Attractor Lensing Overlay (Varying k) ---
-    # Center (0.0), Right (+0.35), Left (-0.35) for optimal diamond lensing thickness
-    psi_c, vc = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, 0.0)
-    psi_r, vr = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, +0.35)
-    psi_l, vl = compute_boundary_locked_attractor_field(X_grid, Z_grid, current_k, -0.35)
-    psi3 = ((psi_c + psi_r + psi_l) / 3.0) * np.cos(t_phase)
-    psi3[basin_mask] = np.nan
-    plots[2] = ax3.contourf(X_grid, Z_grid, psi3, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    for l_obj, v_arr in zip(lines3, [vc, vr, vl]):
-        l_obj.set_data([v[0] for v in v_arr] + [v_arr[0][0]], [v[1] for v in v_arr] + [v_arr[0][1]])
-
-    # --- Panel 4: 3-Attractor Lensing Overlay (Fixed k = 5.5) ---
-    psi_c4, vc4 = compute_boundary_locked_attractor_field(X_grid, Z_grid, 5.5, 0.0)
-    psi_r4, vr4 = compute_boundary_locked_attractor_field(X_grid, Z_grid, 5.5, +0.35)
-    psi_l4, vl4 = compute_boundary_locked_attractor_field(X_grid, Z_grid, 5.5, -0.35)
-    psi4 = ((psi_c4 + psi_r4 + psi_l4) / 3.0) * np.cos(t_phase)
-    psi4[basin_mask] = np.nan
-    plots[3] = ax4.contourf(X_grid, Z_grid, psi4, levels=contour_levels,
-                            cmap=fig1b_journal_cmap, norm=norm_bounds, extend='both')
-    for l_obj, v_arr in zip(lines4, [vc4, vr4, vl4]):
-        l_obj.set_data([v[0] for v in v_arr] + [v_arr[0][0]], [v[1] for v in v_arr] + [v_arr[0][1]])
-
-    return [line1, line2] + lines3 + lines4
-
-ani = animation.FuncAnimation(fig, update_frame, frames=frames_count, interval=45, blit=False)
-
-# --- 5. MP4 Video Export Engine ---
-output_filename = "figure_1b_2x2_lensing_grid.mp4"
-print(f"Initializing writer and exporting animation to {output_filename}...")
-
-writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Replicator'), bitrate=2500)
-
-ani.save(output_filename, writer=writer)
-print("2x2 lensing grid animation successfully exported!")
-`,
         m23: `import os
 import shutil
 import subprocess
@@ -5311,244 +3876,6 @@ ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, bli
 print("Compiling frames into a professional monochrome video file...")
 ani.save('wave_attractor_professional.mp4', writer='ffmpeg', fps=24, dpi=200)
 print("Video file saved successfully as wave_attractor_professional.mp4!")
-`,
-        m25: `import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-import time
-
-# =====================================================================
-# 1. Physics & Grid Parameters
-# =====================================================================
-g = 9.81         # Acceleration due to gravity (m/s^2)
-N = 2048         # High spectral density for smooth curves
-x_max = 50.0     # Expanded spatial domain to give waves room to interact
-Nx = 1500        # Spatial grid points
-sigma = 1.0      # Width of each Gaussian splash
-A0 = 1.0         # Amplitude of each splash
-
-# Spacing between the two splashes (-x_offset and +x_offset)
-x_offset = 8.0
-
-# Symmetric spatial domain centered at 0
-x = np.linspace(-x_max, x_max, Nx)
-
-# Wavenumber spectrum (k)
-k_max = 12.0
-k = np.linspace(-k_max, k_max, N)
-dk = k[1] - k[0]  # Step size for numerical Riemann integration
-
-# =====================================================================
-# 2. Spectral Setup & Windowing (Zero Jitter)
-# =====================================================================
-F_k = A0 * sigma * np.exp(- (k**2 * sigma**2) / 2)
-
-# Tapered Cosine (Tukey) Window to eliminate trailing center jitter
-alpha = 0.2
-window = np.ones_like(k)
-taper_len = int(alpha * N / 2)
-window[:taper_len] = 0.5 * (1 + np.cos(np.linspace(np.pi, 0, taper_len)))
-window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
-F_k_windowed = F_k * window
-
-# Meshgrids for vectorized computation across space and frequency
-K, X = np.meshgrid(k, x)
-F_K = np.tile(F_k_windowed, (Nx, 1))
-OMEGA = np.sqrt(g * np.abs(K))
-
-# =====================================================================
-# 3. Animation Setup
-# =====================================================================
-fig, ax = plt.subplots(figsize=(12, 6))
-line, = ax.plot(x, np.zeros_like(x), color='black', lw=2)
-ax.set_xlim(-x_max, x_max)
-ax.set_ylim(-1.1, 1.6)
-ax.axhline(0, color='black', linestyle='-', alpha=0.15, lw=1)
-ax.set_title('Interaction and Interference of Two Dispersive Waves', fontsize=14, fontweight='bold')
-ax.set_xlabel('Distance (m)', fontsize=12)
-ax.set_ylabel('Wave Amplitude (η)', fontsize=12)
-ax.grid(False)
-
-time_text = ax.text(0.02, 0.92, '', transform=ax.transAxes, fontsize=12,
-                    bbox=dict(boxstyle="round", facecolor="white", edgecolor="0.8"))
-
-def update(frame):
-    t = frame * 0.045
-
-    X1 = X + x_offset
-    integrand1 = F_K * np.cos(K * X1 - OMEGA * t)
-    eta1 = (1.0 / np.sqrt(2 * np.pi)) * np.sum(integrand1, axis=1) * dk
-
-    X2 = X - x_offset
-    integrand2 = F_K * np.cos(K * X2 - OMEGA * t)
-    eta2 = (1.0 / np.sqrt(2 * np.pi)) * np.sum(integrand2, axis=1) * dk
-
-    eta_total = eta1 + eta2
-    line.set_ydata(eta_total)
-    time_text.set_text(f'Time: {t:.2f} s')
-    return line, time_text
-
-# =====================================================================
-# 4. Save video animation as MP4 (Requires ffmpeg on local system)
-# =====================================================================
-ani = animation.FuncAnimation(fig, update, frames=400, interval=30, blit=True)
-
-print("Compiling and saving video layout out to 'wave_interaction_video.mp4'...")
-try:
-    # Requires FFmpeg installed locally
-    writer = animation.FFMpegWriter(fps=30, bitrate=2000)
-    ani.save('wave_interaction_video.mp4', writer=writer)
-    print("Video output file saved successfully!")
-except Exception as e:
-    print(f"Error compiling directly: {e}")
-    print("Falling back to saving as an interactive HTML5 video window ('wave_video.html')...")
-    with open("wave_video.html", "w") as f:
-        f.write(ani.to_jshtml())
-`,
-        m26: `import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from mpl_toolkits.mplot3d import Axes3D
-
-# =====================================================================
-# 1. Physics & Spatial Grid Parameters
-# =====================================================================
-g = 9.81          # Acceleration due to gravity (m/s^2)
-N_modes = 220     # Balanced spectral components
-x_max, y_max = 20.0, 20.0
-
-# FLUIDITY BOOSTER: Smooth grid density
-Nx, Ny = 150, 150
-
-# WATER WAVE CHARACTERISTICS
-sigma = 0.65      # Broad splash radius
-A0 = 1.3          # Deep impact peak height
-x_offset = 5.0
-damping = 0.12    # Natural fluid damping profile
-
-x = np.linspace(-x_max, x_max, Nx)
-y = np.linspace(-y_max, y_max, Ny)
-X, Y = np.meshgrid(x, y)
-
-R1 = np.sqrt((X + x_offset)**2 + Y**2)
-R2 = np.sqrt((X - x_offset)**2 + Y**2)
-
-k = np.linspace(0.1, 9.0, N_modes)
-dk = k[1] - k[0]  # Full mathematical integration width
-
-# =====================================================================
-# 2. Spectral Initial Conditions & Tapering
-# =====================================================================
-F_k = A0 * (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
-alpha = 0.2
-window = np.ones_like(k)
-taper_len = int(alpha * N_modes)
-if taper_len > 0:
-    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
-F_k_windowed = F_k * window
-omega = np.sqrt(g * k)
-
-# Falling kinematics parameters
-h_drop = 5.0
-t_fall = np.sqrt(2 * h_drop / g)
-
-# =====================================================================
-# 3. 3D Plot Setup & Screen Optimization
-# =====================================================================
-fig = plt.figure(figsize=(10, 7))
-fig.subplots_adjust(left=0, right=1, bottom=0, top=1, wspace=0, hspace=0)
-
-# PERSPECTIVE FIX: Lock visual rendering order
-ax = fig.add_subplot(111, projection='3d', computed_zorder=False)
-ax.set_position([0.0, -0.05, 1.0, 1.1])
-ax.dist = 6.2
-
-# Assign baseline flat water surface to layer 1
-Z_flat = np.zeros_like(X)
-plot_holder = [ax.plot_surface(X, Y, Z_flat, cmap='YlGnBu_r', edgecolor='none',
-                               vmin=-0.4, vmax=0.8, zorder=1)]
-
-ax.set_zlim(-0.6, h_drop + 0.5)
-ax.axis('off')
-time_text = ax.text2D(0.02, 0.94, '', transform=ax.transAxes,
-                      fontsize=12, fontweight='bold', color='black')
-
-# =====================================================================
-# 4. Core Animation Loop
-# =====================================================================
-def update(frame, plot_holder, time_text):
-    t_sim = (frame * 0.045) - t_fall
-
-    # Clean up artist buffers
-    plot_holder[0].remove()
-    for art in list(ax.collections):
-        art.remove()
-
-    eta_total = np.zeros_like(X)
-
-    # --- PHASE 1: MID-AIR FALLING ---
-    if t_sim < 0:
-        z_pebble = h_drop - 0.5 * g * (t_sim + t_fall)**2
-        z_pebble = max(0.0, z_pebble)
-
-        # Keep pebbles cleanly visible on top layer 10
-        ax.scatter([-x_offset, x_offset], [0, 0], [z_pebble, z_pebble],
-                   color='black', edgecolor='black', s=160, alpha=1.0, depthshade=False,
-                   zorder=10)
-
-        time_text.set_text(f'Approaching Impact... t = {t_sim:.2f} s')
-
-    # --- PHASE 2: FLUID RIPPLE INTERACTION ---
-    else:
-        t_wave = t_sim
-        eta1 = np.zeros_like(R1)
-        eta2 = np.zeros_like(R2)
-        eps = 0.12
-
-        decay = np.exp(-damping * t_wave)
-
-        for i in range(N_modes):
-            kw = k[i]
-            om = omega[i]
-            amp = F_k_windowed[i] * dk
-
-            j0_approx1 = np.cos(kw * R1) if t_wave == 0 else np.cos(kw * R1 - om * t_wave) / np.sqrt(eps + kw * R1)
-            j0_approx2 = np.cos(kw * R2) if t_wave == 0 else np.cos(kw * R2 - om * t_wave) / np.sqrt(eps + kw * R2)
-
-            eta1 += amp * j0_approx1
-            eta2 += amp * j0_approx2
-
-        eta_total = (eta1 + eta2) * 0.48 * decay
-
-        if frame == int(t_fall / 0.045):
-            eta_total = A0 * np.exp(-0.5 * (R1 / sigma)**2) + A0 * np.exp(-0.5 * (R2 / sigma)**2)
-
-        # Clear micro-fluctuations to force flat-line stability
-        eta_total[np.abs(eta_total) < 1e-3] = 0.0
-        time_text.set_text(f'Fluid Wave Interference... t = {t_wave:.2f} s')
-
-    # Re-draw organic fluid layer on baseline zorder 1
-    plot_holder[0] = ax.plot_surface(X, Y, eta_total, cmap='YlGnBu_r', edgecolor='none',
-                                     vmin=-0.35, vmax=0.75, zorder=1)
-    ax.view_init(elev=34, azim=-45)
-
-    return plot_holder[0], time_text
-
-# =====================================================================
-# 5. Compilation Pipeline
-# =====================================================================
-# EXTENDED: Frames bumped to 700 to track wave activity until perfect stability
-print("Compiling full duration fluid settling loop (700 frames)...")
-ani = animation.FuncAnimation(fig, update, frames=700, fargs=(plot_holder, time_text),
-                              interval=40, blit=False)
-
-try:
-    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Fluid Sim'), bitrate=2500)
-    ani.save('extended_fluid_settle.mp4', writer=writer)
-    print("SUCCESS: 700-frame video compiled as 'extended_fluid_settle.mp4'")
-except Exception as e:
-    ani.save('extended_fluid_settle.html', writer=animation.HTMLWriter(fps=25))
-    print("SUCCESS: 700-frame interactive HTML file saved as 'extended_fluid_settle.html'")
 `,
         m13: `import numpy as np
 import matplotlib.pyplot as plt
@@ -6913,6 +5240,104 @@ def update(frame):
 # ==============================================================
 ani = animation.FuncAnimation(fig, update, frames=800, interval=30, blit=True)
 plt.show()
+
+
+
+# ==========================================================================
+# VIEW 2 of Module 06 (the 'Two-wave interference' toggle): two_wave_dispersions.py
+# ==========================================================================
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+import time
+
+# =====================================================================
+# 1. Physics & Grid Parameters
+# =====================================================================
+g = 9.81         # Acceleration due to gravity (m/s^2)
+N = 2048         # High spectral density for smooth curves
+x_max = 50.0     # Expanded spatial domain to give waves room to interact
+Nx = 1500        # Spatial grid points
+sigma = 1.0      # Width of each Gaussian splash
+A0 = 1.0         # Amplitude of each splash
+
+# Spacing between the two splashes (-x_offset and +x_offset)
+x_offset = 8.0
+
+# Symmetric spatial domain centered at 0
+x = np.linspace(-x_max, x_max, Nx)
+
+# Wavenumber spectrum (k)
+k_max = 12.0
+k = np.linspace(-k_max, k_max, N)
+dk = k[1] - k[0]  # Step size for numerical Riemann integration
+
+# =====================================================================
+# 2. Spectral Setup & Windowing (Zero Jitter)
+# =====================================================================
+F_k = A0 * sigma * np.exp(- (k**2 * sigma**2) / 2)
+
+# Tapered Cosine (Tukey) Window to eliminate trailing center jitter
+alpha = 0.2
+window = np.ones_like(k)
+taper_len = int(alpha * N / 2)
+window[:taper_len] = 0.5 * (1 + np.cos(np.linspace(np.pi, 0, taper_len)))
+window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
+F_k_windowed = F_k * window
+
+# Meshgrids for vectorized computation across space and frequency
+K, X = np.meshgrid(k, x)
+F_K = np.tile(F_k_windowed, (Nx, 1))
+OMEGA = np.sqrt(g * np.abs(K))
+
+# =====================================================================
+# 3. Animation Setup
+# =====================================================================
+fig, ax = plt.subplots(figsize=(12, 6))
+line, = ax.plot(x, np.zeros_like(x), color='black', lw=2)
+ax.set_xlim(-x_max, x_max)
+ax.set_ylim(-1.1, 1.6)
+ax.axhline(0, color='black', linestyle='-', alpha=0.15, lw=1)
+ax.set_title('Interaction and Interference of Two Dispersive Waves', fontsize=14, fontweight='bold')
+ax.set_xlabel('Distance (m)', fontsize=12)
+ax.set_ylabel('Wave Amplitude (η)', fontsize=12)
+ax.grid(False)
+
+time_text = ax.text(0.02, 0.92, '', transform=ax.transAxes, fontsize=12,
+                    bbox=dict(boxstyle="round", facecolor="white", edgecolor="0.8"))
+
+def update(frame):
+    t = frame * 0.045
+
+    X1 = X + x_offset
+    integrand1 = F_K * np.cos(K * X1 - OMEGA * t)
+    eta1 = (1.0 / np.sqrt(2 * np.pi)) * np.sum(integrand1, axis=1) * dk
+
+    X2 = X - x_offset
+    integrand2 = F_K * np.cos(K * X2 - OMEGA * t)
+    eta2 = (1.0 / np.sqrt(2 * np.pi)) * np.sum(integrand2, axis=1) * dk
+
+    eta_total = eta1 + eta2
+    line.set_ydata(eta_total)
+    time_text.set_text(f'Time: {t:.2f} s')
+    return line, time_text
+
+# =====================================================================
+# 4. Save video animation as MP4 (Requires ffmpeg on local system)
+# =====================================================================
+ani = animation.FuncAnimation(fig, update, frames=400, interval=30, blit=True)
+
+print("Compiling and saving video layout out to 'wave_interaction_video.mp4'...")
+try:
+    # Requires FFmpeg installed locally
+    writer = animation.FFMpegWriter(fps=30, bitrate=2000)
+    ani.save('wave_interaction_video.mp4', writer=writer)
+    print("Video output file saved successfully!")
+except Exception as e:
+    print(f"Error compiling directly: {e}")
+    print("Falling back to saving as an interactive HTML5 video window ('wave_video.html')...")
+    with open("wave_video.html", "w") as f:
+        f.write(ani.to_jshtml())
 `,
 
         m07: `import numpy as np
@@ -8978,6 +7403,7 @@ const MODULES = [
             'Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1–41 (Figure 2).',
             'Rieutord, M., Georgeot, B., & Valdettaro, L. (2001). Inertial waves in a rotating spherical shell: attractors and asymptotic spectrum. Journal of Fluid Mechanics, 435, 103–144.'
           ],
+          panelTitle() { return '1. Convergence Landscape (Fig. 2)  \u2022  2. Synchronised Ray Solver  \u2022  3. Six Arnold-tongue windows'; },
           getTelemetry(frame) {
             const prog = frame / 239;
             const dScan = -0.85 + 1.65 * Math.sin(prog * Math.PI);
@@ -9020,7 +7446,6 @@ const MODULES = [
             ctx.fillStyle = '#0f172a';
             ctx.textAlign = 'center';
             ctx.font = `700 ${isNarrow ? 9.5 : 11}px Inter, sans-serif`;
-            ctx.fillText('1. Convergence Landscape (Fig. 2)', leftX + lPadL + lPlotW * 0.5, lPadT - 7);
 
             // Draw precomputed bone heatmap
             ctx.drawImage(M05_LYAP_BUFFER, leftX + lPadL, lPadT, lPlotW, lPlotH);
@@ -9061,16 +7486,7 @@ const MODULES = [
               ctx.fillText(lb.txt, lx, ly + 2);
             });
 
-            // Active red scanning dot on convergence diagram
-            const dotX = mapLyapX(dScan);
-            const dotY = mapLyapY(tauScan);
-            ctx.fillStyle = '#ef4444';
-            ctx.beginPath();
-            ctx.arc(dotX, dotY, 4.0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
+            // (scan dot removed per review; the scan position is reported in the readout below the figure)
 
             // Axes ticks for convergence landscape
             ctx.fillStyle = '#334155';
@@ -9117,7 +7533,6 @@ const MODULES = [
             ctx.fillStyle = '#0f172a';
             ctx.textAlign = 'center';
             ctx.font = `700 ${isNarrow ? 9.5 : 11}px Inter, sans-serif`;
-            ctx.fillText('2. Synchronised Ray Solver', rightX + rPadL + rPlotW * 0.5, rPadT - 7);
 
             function drawTrapezoidWindow(bx, by, bw, bh, dVal, tauVal, numSteps, showTitle, labelStr, showBounceHeader) {
               // Dedicated header strip above basin so zero text ever overlaps basin lines!
@@ -9274,82 +7689,80 @@ const MODULES = [
       'Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press.',
       'Whitham, G. B. (1974). Linear and Nonlinear Waves. Wiley.'
     ],
-    getTelemetry(frame) { return `t = ${(frame * 0.09).toFixed(2)} s  |  g = 9.81 m/s^2  |  sigma = 1.0 m`; },
-    render(ctx, w, h, frame) {
-      const g = 9.81, sigma = 1.0, xMax = 40.0;
-      const t = frame * 0.09;
-      const isNarrow = w < 440;
-      const padL = isNarrow ? 46 : 58, padR = isNarrow ? 22 : 30, padT = 46, padB = isNarrow ? 52 : 56;
-      const pw = Math.max(100, w - padL - padR), ph = Math.max(100, h - padT - padB);
-      // Auto-range the amplitude axis once over the whole animation so crests never touch the frame
-      if (!this._range) {
-        const NKq = 512, dkq = 12.0 / NKq; let lo = 0, hi = 0;
-        for (let tt = 0; tt <= 36; tt += 0.75) {
-          for (let xx = 0; xx <= 40; xx += 0.25) {
-            let e = 0;
-            for (let i = 0; i < NKq; i++) { const k = (i + 0.5) * dkq; e += Math.exp(-(k * k) / 2) * Math.cos(k * xx) * Math.cos(Math.sqrt(9.81 * k) * tt); }
-            e *= dkq * 2 / Math.sqrt(2 * Math.PI);
-            if (e < lo) lo = e; if (e > hi) hi = e;
-          }
-        }
-        const span = Math.max(hi - lo, 0.2);
-        this._range = [lo - 0.18 * span, hi + 0.18 * span];
+    options: [{ id: 'single', label: 'Single splash' }, { id: 'two', label: 'Two-wave interference' }],
+    optionLabel: 'View',
+    view: 'single',
+    panelTitle() { return this.view === 'two' ? 'Interaction and Interference of Two Dispersive Waves' : 'Symmetric Deep Water Wave Dispersion'; },
+    getTelemetry(frame) { const dt = this.view === 'two' ? 0.045 : 0.09; return `t = ${(frame * dt).toFixed(2)} s  |  g = 9.81 m/s^2  |  sigma = 1.0 m` + (this.view === 'two' ? '  |  offset = +/-8 m' : ''); },
+    _spec() {
+      if (this._cw) return;
+      // Quadrature in u with k = u^2 (dk = 2u du): the phase omega*t = sqrt(g)*u*t is then linear in u, so the
+      // sum stays smooth for every t and the settled centre line cannot alias or wobble.
+      const NK = 700, kMax = 12.0, uMax = Math.sqrt(kMax), du = uMax / NK, g = 9.81, sigma = 1.0;
+      this._NK = NK; this._cw = new Float64Array(NK); this._om = new Float64Array(NK); this._kk = new Float64Array(NK);
+      for (let i = 0; i < NK; i++) {
+        const u = (i + 0.5) * du, k = u * u;
+        const f = k / kMax, win = f > 0.8 ? 0.5 * (1 + Math.cos(Math.PI * (f - 0.8) / 0.2)) : 1.0;
+        this._cw[i] = win * sigma * Math.exp(-(k * sigma * sigma * k) / 2) * 2 * u * du * 2 / Math.sqrt(2 * Math.PI);
+        this._om[i] = Math.sqrt(g * k); this._kk[i] = k;
       }
-      const yMin = this._range[0], yMax = this._range[1];
+    },
+    _eta(x, t, two) {
+      // single splash folded to k>0: 2 cos(kx) cos(wt); the two-wave sum uses splashes at x+8 and x-8
+      const cw = this._cw, om = this._om, kk = this._kk, NK = this._NK;
+      let e = 0;
+      if (!two) { for (let i = 0; i < NK; i++) e += cw[i] * Math.cos(kk[i] * x) * Math.cos(om[i] * t); }
+      else { for (let i = 0; i < NK; i++) { const c = Math.cos(om[i] * t); e += cw[i] * c * (Math.cos(kk[i] * (x + 8)) + Math.cos(kk[i] * (x - 8))); } }
+      // display dead-band (0.002 m) so the settled centre line stays perfectly still
+      const a = Math.abs(e) - 0.002; return a > 0 ? Math.sign(e) * a : 0;
+    },
+    _rangeFor(two) {
+      this._rg = this._rg || {};
+      if (this._rg[two]) return this._rg[two];
+      this._spec();
+      let hi = 0; const tMax = two ? 18 : 36, dtt = two ? 0.6 : 1.2, xm = two ? 50 : 40;
+      for (let tt = 0; tt <= tMax; tt += dtt) for (let xx = 0; xx <= xm; xx += 0.5) { hi = Math.max(hi, Math.abs(this._eta(xx, tt, two))); if (two) hi = Math.max(hi, Math.abs(this._eta(-xx, tt, two))); }
+      const nice = Math.ceil(hi * 1.18 / 0.25) * 0.25;
+      return (this._rg[two] = nice);
+    },
+    render(ctx, w, h, frame) {
+      const two = this.view === 'two';
+      const xMax = two ? 50.0 : 40.0, t = frame * (two ? 0.045 : 0.09);
+      this._spec();
+      const isNarrow = w < 440;
+      const padL = isNarrow ? 46 : 58, padR = isNarrow ? 18 : 28, padT = 16, padB = isNarrow ? 50 : 54;
+      const pw = Math.max(100, w - padL - padR), ph = Math.max(100, h - padT - padB);
+      const A = this._rangeFor(two);           // symmetric range: zero sits exactly in the middle
       const mx = (x) => padL + pw * ((x + xMax) / (2 * xMax));
-      const my = (y) => padT + ph * (1 - (y - yMin) / (yMax - yMin));
-      ctx.fillStyle = '#0f172a';
-      ctx.textAlign = 'center';
-      ctx.font = `700 ${isNarrow ? 11.5 : 13.5}px Inter, sans-serif`;
-      ctx.fillText('Symmetric Deep Water Wave Dispersion', w / 2, 20);
-      ctx.font = `500 ${isNarrow ? 10 : 11.5}px "JetBrains Mono", monospace`;
-      ctx.fillStyle = '#334155';
-      ctx.fillText(`Time: ${t.toFixed(2)} s`, w / 2, 35);
-      // axes
-      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.1;
-      ctx.strokeRect(padL, padT, pw, ph);
-      ctx.strokeStyle = 'rgba(15,23,42,0.18)';
-      ctx.beginPath(); ctx.moveTo(padL, my(0)); ctx.lineTo(padL + pw, my(0)); ctx.stroke();
-      ctx.fillStyle = '#1e293b';
+      const my = (y) => padT + ph * (0.5 - y / (2 * A));
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.1; ctx.strokeRect(padL, padT, pw, ph);
+      ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
       ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
       ctx.textAlign = 'right';
-      { const stepY = (yMax - yMin) > 1.6 ? 0.5 : 0.25;
-        for (let v = Math.ceil(yMin / stepY) * stepY; v <= yMax; v += stepY) {
-          ctx.fillText(v.toFixed(2), padL - 6, my(v) + 3);
-          ctx.strokeStyle = 'rgba(15,23,42,0.07)'; ctx.beginPath(); ctx.moveTo(padL, my(v)); ctx.lineTo(padL + pw, my(v)); ctx.stroke();
-        } }
+      const stepY = A > 1.6 ? 0.5 : 0.25;
+      for (let v = -A; v <= A + 1e-9; v += stepY) {
+        const vv = Math.abs(v) < 1e-9 ? 0 : v;
+        ctx.beginPath(); ctx.moveTo(padL - 4, my(vv)); ctx.lineTo(padL, my(vv)); ctx.stroke();
+        ctx.fillText(vv.toFixed(2), padL - 7, my(vv) + 3);
+      }
       ctx.textAlign = 'center';
-      [-40, -20, 0, 20, 40].forEach((v) => ctx.fillText(String(v), mx(v), padT + ph + 15));
+      const xt = two ? [-50, -25, 0, 25, 50] : [-40, -20, 0, 20, 40];
+      xt.forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), padT + ph); ctx.lineTo(mx(v), padT + ph + 4); ctx.stroke(); ctx.fillText(String(v), mx(v), padT + ph + 16); });
       ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`;
-      ctx.fillText('Distance x (m)', padL + pw / 2, padT + ph + (isNarrow ? 36 : 40));
+      ctx.fillText('Distance x (m)', padL + pw / 2, padT + ph + (isNarrow ? 34 : 38));
       ctx.save(); ctx.translate(13, padT + ph / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText('Surface elevation \u03b7 (m)', 0, 0); ctx.restore();
-      // spectral sum (k > 0, symmetric pair folded: cos(kx-wt)+cos(-kx-wt) = 2cos(kx)cos(wt))
-      const NK = 512, kMax = 12.0, dk = kMax / NK, NX = Math.max(700, Math.floor(pw * 1.6));
-      if (!this._cw || this._cw.length !== NK) {
-        this._cw = new Float64Array(NK); this._om = new Float64Array(NK);
-        for (let i = 0; i < NK; i++) {
-          const k = (i + 0.5) * dk;
-          const tk = Math.max(1, Math.floor(0.2 * NK / 2));
-          const win = i >= NK - tk ? 0.5 * (1 + Math.cos(Math.PI * (i - (NK - tk)) / Math.max(1, tk - 1))) : 1.0;
-          this._cw[i] = win * sigma * Math.exp(-(k * k * sigma * sigma) / 2) * dk * 2 / Math.sqrt(2 * Math.PI);
-          this._om[i] = Math.sqrt(g * k);
-        }
-      }
-      ctx.save();
-      ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
+      ctx.font = `500 ${isNarrow ? 10 : 11.5}px "JetBrains Mono", monospace`; ctx.fillStyle = '#334155'; ctx.textAlign = 'left';
+      ctx.fillText(`Time: ${t.toFixed(2)} s`, padL + 8, padT + 16);
+      const NX = Math.max(600, Math.floor(pw * 1.4));
+      ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
       ctx.strokeStyle = '#000000'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
       for (let ix = 0; ix <= NX; ix++) {
         const x = -xMax + (2 * xMax * ix) / NX;
-        let eta = 0;
-        for (let i = 0; i < NK; i++) {
-          eta += this._cw[i] * Math.cos((i + 0.5) * dk * x) * Math.cos(this._om[i] * t);
-        }
-        const px = mx(x), py = my(eta);
+        const px = mx(x), py = my(this._eta(x, t, two));
         if (ix === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
       }
-      ctx.stroke();
-      ctx.restore();
+      ctx.stroke(); ctx.restore();
     }
   },
 
@@ -9599,8 +8012,9 @@ const MODULES = [
           .sp-dot{width:10px;height:10px;border-radius:50%;background:#475569;display:inline-block}
           .sp-dot.on{background:#ef4444;box-shadow:0 0 0 4px rgba(239,68,68,.25)}
           .sp-status{font-size:12px;color:#94a3b8;flex:1;min-width:140px}
-          .sp-text{width:100%;min-height:210px;margin-top:10px;background:#0f172a;color:#f1f5f9;border:1px solid #334155;border-radius:12px;padding:12px;font-size:15px;line-height:1.55;font-family:Newsreader,Georgia,serif;resize:vertical;box-sizing:border-box}
-          .sp-interim{min-height:22px;margin-top:6px;font-size:14px;font-style:italic;color:#7dd3fc;font-family:Newsreader,Georgia,serif}
+          .sp-text{width:100%;min-height:210px;margin-top:10px;background:#0f172a;color:#f1f5f9;border:1px solid #334155;border-radius:12px;padding:12px;font-size:15px;line-height:1.55;font-family:inherit;resize:vertical;box-sizing:border-box}
+          .sp-interim{min-height:22px;margin-top:6px;font-size:15px;line-height:1.55;color:#f1f5f9;font-family:inherit}
+          .sp-wave{width:100%;height:96px;display:block;border-radius:12px;background:#0f172a;border:1px solid #1e293b;margin-top:10px}
           .sp-note{font-size:11px;color:#64748b;margin-top:8px;line-height:1.5}
           .sp-warn{background:#451a03;border:1px solid #b45309;color:#fde68a;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px}
         </style>
@@ -9611,6 +8025,7 @@ const MODULES = [
             <span class="sp-dot" data-sp="dot"></span>
             <span class="sp-status" data-sp="status">Ready. Press start and allow microphone access.</span>
           </div>
+          <canvas class="sp-wave" data-sp="wave" aria-label="Live audio waveform"></canvas>
           <div class="sp-row" style="margin-top:10px">
             <select class="sp-sel" data-sp="lang" aria-label="Language">${LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select>
             <label class="sp-chk"><input type="checkbox" data-sp="ts" checked /> Timestamps</label>
@@ -9628,7 +8043,7 @@ const MODULES = [
           <p class="sp-note">Privacy: in Chrome and Edge the browser sends microphone audio to its own speech service to produce the text; nothing is sent to this site. For private, offline transcription of recordings, with timestamped segments, use the faster-whisper script (Inspect .py / Download).</p>
         </div>`;
       const $ = (k) => host.querySelector(`[data-sp="${k}"]`);
-      const el = { rec: $('rec'), dot: $('dot'), status: $('status'), lang: $('lang'), ts: $('ts'), cap: $('cap'), text: $('text'), interim: $('interim'), count: $('count') };
+      const el = { rec: $('rec'), dot: $('dot'), status: $('status'), lang: $('lang'), ts: $('ts'), cap: $('cap'), text: $('text'), interim: $('interim'), count: $('count'), wave: $('wave') };
       let rec = null, on = false, t0 = 0, segs = [];
       const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
       const srtT = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60), ms = Math.floor((s % 1) * 1000); const p = (n, l = 2) => String(n).padStart(l, '0'); return `${p(h)}:${p(m)}:${p(x)},${p(ms, 3)}`; };
@@ -9640,16 +8055,92 @@ const MODULES = [
       const help = document.createElement('div');
       help.className = 'sp-warn'; help.style.display = 'none';
       el.text.parentNode.insertBefore(help, el.text);
+      function detectEnv() {
+        const ua = navigator.userAgent || '', plat = navigator.platform || '';
+        const ios = /iPhone|iPad|iPod/.test(ua) || (plat === 'MacIntel' && navigator.maxTouchPoints > 1);
+        const android = /Android/i.test(ua);
+        let br = 'other';
+        if (/SamsungBrowser/i.test(ua)) br = 'samsung';
+        else if (/Firefox|FxiOS/i.test(ua)) br = 'firefox';
+        else if (/EdgA|EdgiOS|Edg\//.test(ua)) br = 'edge';
+        else if (/OPR|Opera/i.test(ua)) br = 'opera';
+        else if (/CriOS|Chrome/i.test(ua)) br = 'chrome';
+        else if (/Safari/i.test(ua)) br = 'safari';
+        const os = ios ? 'ios' : android ? 'android' : /Mac/i.test(plat) ? 'mac' : /Win/i.test(plat) ? 'windows' : /Linux|X11|CrOS/i.test(ua + plat) ? 'linux' : 'other';
+        let framed = false; try { framed = window.self !== window.top; } catch (_) { framed = true; }
+        const proto = location.protocol;
+        return { br, os, ios, android, framed, proto, local: proto === 'file:' || proto === 'content:' || proto === 'blob:' || proto === 'about:', secure: window.isSecureContext !== false };
+      }
+      function permissionSteps(e) {
+        const where = { chrome: 'Chrome', samsung: 'Samsung Internet', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', safari: 'Safari', other: 'your browser' }[e.br];
+        if (e.os === 'ios') {
+          if (e.br === 'safari' || e.br === 'other') return '1. Tap <b>aA</b> in the address bar, then <b>Website Settings</b> &rarr; <b>Microphone</b> &rarr; <b>Allow</b>.<br>2. If it still fails: <b>Settings</b> &rarr; <b>Safari</b> &rarr; <b>Microphone</b> &rarr; <b>Ask</b> or <b>Allow</b>.<br>3. Also check <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b> and <b>Speech Recognition</b>.';
+          return '1. Open <b>Settings</b> &rarr; scroll to <b>' + where + '</b> &rarr; switch <b>Microphone</b> on.<br>2. Check <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b> and <b>Speech Recognition</b>.<br>3. Note that speech recognition on iPhone works best in Safari.';
+        }
+        if (e.br === 'samsung') return '1. Tap the <b>padlock</b> (or the site icon) left of the address, then <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow</b>.<br>2. Or open the menu (&equiv;) &rarr; <b>Settings</b> &rarr; <b>Sites and downloads</b> &rarr; <b>Site permissions</b> &rarr; <b>Microphone</b>.<br>3. Check Android <b>Settings</b> &rarr; <b>Apps</b> &rarr; <b>Samsung Internet</b> &rarr; <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow only while using the app</b>.';
+        if (e.br === 'firefox') return e.android ? '1. Tap the <b>padlock</b> next to the address &rarr; <b>Edit site settings</b> (or Permissions) &rarr; <b>Microphone</b> &rarr; <b>Allow</b>.<br>2. Firefox does not support live dictation (the Web Speech API), so use Chrome, Edge or Safari for this tool.' : '1. Click the <b>padlock</b> left of the address &rarr; <b>Connection secure</b> &rarr; <b>More information</b> &rarr; <b>Permissions</b> &rarr; <b>Use the Microphone</b> &rarr; <b>Allow</b>.<br>2. Firefox does not support live dictation (the Web Speech API), so use Chrome, Edge or Safari for this tool.';
+        if (e.br === 'safari') return '1. In the menu bar choose <b>Safari</b> &rarr; <b>Settings for This Website</b> &rarr; set <b>Microphone</b> to <b>Allow</b>.<br>2. Check <b>System Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b> and <b>Speech Recognition</b>.';
+        if (e.android) return '1. Tap the <b>padlock</b> (or tune icon) next to the web address &rarr; <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow</b> (or <b>Reset permission</b>, then reload and tap Allow).<br>2. If there is no such option: Chrome menu (&#8942;) &rarr; <b>Settings</b> &rarr; <b>Site settings</b> &rarr; <b>Microphone</b> &rarr; make sure it is not blocked.<br>3. Also check Android <b>Settings</b> &rarr; <b>Apps</b> &rarr; <b>' + where + '</b> &rarr; <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow only while using the app</b>.';
+        return '1. Click the <b>padlock</b> (or tune icon) left of the web address &rarr; <b>Site settings</b> (or Permissions) &rarr; <b>Microphone</b> &rarr; <b>Allow</b>, then reload.<br>2. If you cannot find it: <b>' + where + '</b> &rarr; <b>Settings</b> &rarr; <b>Privacy and security</b> &rarr; <b>Site settings</b> &rarr; <b>Microphone</b>.<br>3. Check that your operating system lets ' + where + ' use the microphone' + (e.os === 'windows' ? ' (<b>Settings</b> &rarr; <b>Privacy &amp; security</b> &rarr; <b>Microphone</b>)' : e.os === 'mac' ? ' (<b>System Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b>)' : '') + '.';
+      }
       function showHelp(kind) {
-        const inFrame = (() => { try { return window.self !== window.top; } catch (_) { return true; } })();
-        const steps = {
-          denied: '<b>Microphone is blocked for this site.</b><br>1. In Chrome, tap the padlock (or the tune icon) next to the web address, then <b>Permissions</b> (or Site settings) &rarr; <b>Microphone</b> &rarr; <b>Allow</b>, then reload the page.<br>2. If there is no prompt at all: Android <b>Settings &rarr; Apps &rarr; Chrome (or your browser) &rarr; Permissions &rarr; Microphone &rarr; Allow while using the app</b>.<br>3. Chrome menu &rarr; Settings &rarr; Site settings &rarr; Microphone: make sure it is not set to &ldquo;Blocked&rdquo;.',
-          insecure: '<b>This page is not on a secure address.</b> Browsers only allow the microphone on https:// pages. Open the live site (https://waqasrasul123.github.io/fluid-research/) instead of a local file.',
-          nomic: '<b>No microphone was found.</b> Connect or enable a microphone and try again.'
-        };
-        help.innerHTML = (steps[kind] || steps.denied) + (inFrame ? '<br><br><b>Note:</b> this page is running inside an embedded view (an app preview or frame), which usually cannot ask for the microphone. Open the site directly in Chrome or Safari using its full web address.' : '');
+        const e = detectEnv();
+        const LIVE = 'https://waqasrasul.github.io/fluid-research/';
+        let msg;
+        if (e.local || kind === 'insecure' || !e.secure) {
+          msg = '<b>This page is opened from ' + (e.proto === 'content:' ? 'a file on your device' : e.proto === 'file:' ? 'a local file' : 'a non-secure address') + ', so the browser will not offer the microphone.</b> Browsers only allow it on https:// pages. Open the live site instead: <a href="' + LIVE + '" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline">' + LIVE + '</a>';
+        } else if (kind === 'nomic') {
+          msg = '<b>No microphone was found.</b> Connect or enable a microphone (check that no other app is using it) and try again.';
+        } else if (kind === 'service') {
+          msg = '<b>The speech-recognition service is unavailable in this browser.</b> ' + (e.br === 'firefox' ? 'Firefox does not support live dictation; use Chrome, Edge or Safari.' : e.br === 'samsung' ? 'Samsung Internet can block it; try Chrome.' : 'Check your internet connection (Chrome and Edge send audio to their own speech service), then try again.');
+        } else {
+          msg = '<b>Microphone access is blocked for this site</b> (' + ({ chrome: 'Chrome', samsung: 'Samsung Internet', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', safari: 'Safari', other: 'your browser' }[e.br]) + ' on ' + ({ ios: 'iPhone/iPad', android: 'Android', mac: 'macOS', windows: 'Windows', linux: 'Linux', other: 'your device' }[e.os]) + '). To allow it:<br>' + permissionSteps(e);
+        }
+        if (e.framed) msg += '<br><br><b>Note:</b> this page is running inside an embedded view (an app preview or frame), which usually cannot ask for the microphone. Open it directly in your browser: <a href="' + LIVE + '" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline">' + LIVE + '</a>';
+        help.innerHTML = msg;
         help.style.display = 'block';
       }
+      /* ---- live audio waveform (centre-weighted bars that disperse outward) ---- */
+      const wv = { ctx: el.wave.getContext('2d'), hist: new Float32Array(64), level: 0, act: 0, an: null, ac: null, stream: null, buf: null, raf: 0, t: 0 };
+      async function openMeter(stream) {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+          wv.ac = new AC(); wv.stream = stream;
+          const src = wv.ac.createMediaStreamSource(stream); wv.an = wv.ac.createAnalyser(); wv.an.fftSize = 512; wv.an.smoothingTimeConstant = 0.55;
+          src.connect(wv.an); wv.buf = new Uint8Array(wv.an.fftSize);
+          if (wv.ac.state === 'suspended') { try { wv.ac.resume().catch(() => {}); } catch (_) {} }
+        } catch (_) { wv.an = null; }
+      }
+      function closeMeter() {
+        try { wv.stream && wv.stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+        try { wv.ac && wv.ac.close(); } catch (_) {}
+        wv.stream = null; wv.ac = null; wv.an = null;
+      }
+      function drawWave() {
+        const c = el.wave, r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        if (r.width > 10) { const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } }
+        const x = wv.ctx, w = c.width, h = c.height; wv.t += 0.045;
+        let lv = 0;
+        if (wv.an) { wv.an.getByteTimeDomainData(wv.buf); let s = 0; for (let i = 0; i < wv.buf.length; i++) { const d = (wv.buf[i] - 128) / 128; s += d * d; } lv = Math.min(1, Math.sqrt(s / wv.buf.length) * 9); }
+        else if (on) lv = wv.act;                         // fallback: drive from recognition activity
+        wv.act *= 0.94;
+        wv.level += (lv - wv.level) * 0.35;
+        const H = wv.hist; for (let i = H.length - 1; i > 0; i--) H[i] = H[i - 1] * 0.955 + H[Math.max(0, i - 1)] * 0.0; H[0] = wv.level;
+        x.clearRect(0, 0, w, h);
+        const bars = 61, mid = (bars - 1) / 2, gap = w / (bars + 1), bw = Math.max(2, gap * 0.52);
+        const grad = x.createLinearGradient(0, 0, w, 0); grad.addColorStop(0, '#38bdf8'); grad.addColorStop(0.5, '#a78bfa'); grad.addColorStop(1, '#f472b6');
+        x.fillStyle = grad;
+        for (let i = 0; i < bars; i++) {
+          const d = Math.abs(i - mid), u = d / mid;
+          const idle = 0.07 + 0.05 * Math.sin(wv.t * 2 + i * 0.5) * (1 - u * 0.6);
+          const live = H[Math.min(H.length - 1, Math.round(d * 1.0))] * Math.exp(-2.2 * u * u) * (0.75 + 0.25 * Math.sin(wv.t * 7 + i * 0.9));
+          const amp = Math.max(idle, on ? live : idle);
+          const bh = Math.max(3 * dpr, amp * h * 0.9), bx = gap * (i + 1) - bw / 2, by = (h - bh) / 2, rr = Math.min(bw / 2, bh / 2);
+          x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, rr); else x.rect(bx, by, bw, bh); x.fill();
+        }
+        wv.raf = requestAnimationFrame(drawWave);
+      }
+      if (typeof ResizeObserver !== 'undefined' || true) wv.raf = requestAnimationFrame(drawWave);
       async function start() {
         help.style.display = 'none';
         if (!SR) { el.status.textContent = 'Speech recognition is not available in this browser.'; return; }
@@ -9658,7 +8149,7 @@ const MODULES = [
           try {
             el.status.textContent = 'Asking for microphone permission…';
             const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-            st.getTracks().forEach((t) => t.stop());
+            closeMeter(); await openMeter(st);
           } catch (err) {
             showHelp(err && err.name === 'NotFoundError' ? 'nomic' : 'denied');
             el.status.textContent = 'Microphone not available.';
@@ -9668,6 +8159,7 @@ const MODULES = [
         rec = new SR();
         rec.lang = el.lang.value; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
         t0 = t0 || Date.now();
+        rec.onspeechstart = () => { wv.act = 1; };
         rec.onstart = () => { setOn(true); el.status.textContent = 'Listening… speak now.'; };
         rec.onresult = (ev) => {
           let interim = '';
@@ -9684,18 +8176,19 @@ const MODULES = [
               }
             } else interim += r[0].transcript;
           }
-          el.interim.textContent = interim;
+          wv.act = 1; el.interim.textContent = interim;
           upd();
         };
         rec.onerror = (e) => {
           const m = { 'not-allowed': 'Microphone access was blocked. Allow it in your browser settings and try again.', 'service-not-allowed': 'The speech service is blocked in this browser.', 'no-speech': 'No speech heard, still listening…', 'audio-capture': 'No microphone found.', 'network': 'Network error reaching the speech service.' };
           el.status.textContent = m[e.error] || ('Error: ' + e.error);
-          if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { on = false; setOn(false); showHelp(e.error === 'audio-capture' ? 'nomic' : 'denied'); }
+          if (e.error === 'audio-capture' && wv.an) { closeMeter(); el.status.textContent = 'Switching to recognition-only mode…'; return; }
+          if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { on = false; setOn(false); showHelp(e.error === 'audio-capture' ? 'nomic' : e.error === 'service-not-allowed' ? 'service' : 'denied'); }
         };
         rec.onend = () => { el.interim.textContent = ''; if (on) { try { rec.start(); } catch (_) { setOn(false); } } else { setOn(false); el.status.textContent = 'Stopped.'; } };
         try { rec.start(); } catch (_) { /* already started */ }
       }
-      function stop() { on = false; try { rec && rec.stop(); } catch (_) {} setOn(false); el.status.textContent = 'Stopped.'; }
+      function stop() { on = false; try { rec && rec.stop(); } catch (_) {} closeMeter(); setOn(false); el.status.textContent = 'Stopped.'; }
       el.rec.addEventListener('click', () => (on ? stop() : start()));
       el.lang.addEventListener('change', () => { if (on) { stop(); setTimeout(start, 250); } });
       $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(el.text.value); el.status.textContent = 'Copied to clipboard.'; } catch (_) { el.text.select(); document.execCommand('copy'); el.status.textContent = 'Copied.'; } });
@@ -9746,59 +8239,18 @@ const MODULES = [
   },
   {
     id: 'm15', num: '15', fileName: 'lyapunov_figure11_reveal.py', badge: "Module 15 \u2022 Lyapunov Exponents (Fig. 11)", title: "Lyapunov Exponents \u03bb\u208a across Three Nested Parameter Windows", subtitle: "Three-tier progressive reveal of the Lyapunov exponent against virtual basin depth \u03c4: macro band landscape, first structural window and micro-scale sub-branch. (Frames rendered from the real script.)",
-    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/11]', totalFrames: 180, fps: 24, kind: 'frames', frameCount: 60,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm15', 14, f / 5); }
+    getTelemetry: (f) => 'Rendered from the real script • reveal ' + Math.round(f / 179 * 100) + '%  (b starts when a reaches the window, c when b does)',
+    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm15', 60, f / 3); }
   },
   {
-    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function (Fig. 15)", title: "Parabolic Attractor Streamfunction \u03c8: Benchmark vs Improved Model", subtitle: "Side-by-side benchmark and improved forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14.",
+    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function (Fig. 15)", title: "Parabolic Attractor Streamfunction \u03c8: Benchmark Model", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
     aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
     getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm16', 14, f / 5); }
-  },
-  {
-    id: 'm17', num: '17', fileName: 'streamfunction_half_trapezoid.py', badge: "Module 17 \u2022 Half-Trapezoid Stream Function", title: "Half-Trapezoidal Basin Streamfunction \u03c8(x, z)", subtitle: "Exact fractal attractor loop inside the half-trapezoid at \u03c4 = 1.50 with the attractor drawn as a dashed overlay.",
-    aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm17', 14, f / 5); }
-  },
-  {
-    id: 'm18', num: '18', fileName: 'half_trapezoid_streamfunction.py', badge: "Module 18 \u2022 Half-Trapezoid \u03c8 (v2)", title: "Half-Trapezoidal Streamfunction: Phase Sweep (alternative script)", subtitle: "Second version of the half-trapezoid streamfunction script, kept in full so nothing is omitted.",
-    aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm18', 14, f / 5); }
-  },
-  {
-    id: 'm19', num: '19', fileName: 'streamfunction_half_trapezoid_varying_wavenumber.py', badge: "Module 19 \u2022 Varying Wavenumber \u03c8", title: "Half-Trapezoid Streamfunction with Varying Wavenumber k", subtitle: "Morphing attractor loop as the wavenumber k sweeps; phase angle \u03c9t advances alongside.",
-    aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm19', 14, f / 5); }
-  },
-  {
-    id: 'm20', num: '20', fileName: 'half_trapezoid_streamfunction_varying_k.py', badge: "Module 20 \u2022 Varying Wavenumber \u03c8 (v2)", title: "Half-Trapezoid Wavenumber Morph (alternative script)", subtitle: "Alternative version of the varying-wavenumber morph; kept for completeness.",
-    aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm20', 14, f / 5); }
-  },
-  {
-    id: 'm21', num: '21', fileName: 'boundary_locked_attractor_streamfunction.py', badge: "Module 21 \u2022 Boundary-Locked 2\u00d72 Lensing", title: "Boundary-Locked Attractor Streamfunction: 2\u00d72 Lensing Grid", subtitle: "Standard attractor, rocking motion (boundary-locked), lensing overlay with varying k and fixed k.",
-    aspectClass: 'aspect-square sm:aspect-[16/12]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm21', 14, f / 5); }
-  },
-  {
-    id: 'm22', num: '22', fileName: 'lensing_grid_2x2_figure1b.py', badge: "Module 22 \u2022 Lensing Grid (Fig. 1b)", title: "Figure 1b: 2\u00d72 Lensing Grid", subtitle: "The 2\u00d72 lensing grid animation from the Figure 1b script.",
-    aspectClass: 'aspect-square sm:aspect-[16/12]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm22', 14, f / 5); }
+    panelTitle() { return 'Parabolic Wave Attractor: Benchmark Model (Maas & Lam, 1995, Fig. 15)'; },
+    render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, 'm16', 14, f / 5, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.6 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
   },
   {
     id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Rigorous Caustic Hydrodynamic Suite: \u03c8, E\u2096, P and \u03c9_y", subtitle: "Four synchronised fields: caustic streamfunction, kinetic energy density, pressure and vorticity in the half-trapezoid.",
@@ -9815,27 +8267,6 @@ const MODULES = [
     render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm24', 14, f / 5); }
   },
   {
-    id: 'm25', num: '25', fileName: 'two_wave_dispersions.py', badge: "Module 25 \u2022 Two Dispersive Waves", title: "Interaction and Interference of Two Dispersive Waves", subtitle: "Two smooth wave packets spreading and interfering under \u03c9 = \u221a(g|k|).",
-    aspectClass: 'aspect-[4/3] sm:aspect-[16/8]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press, \u00a7\u00a7228\u2013232 (dispersive surface waves)."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm25', 14, f / 5); }
-  },
-  {
-    id: 'm26', num: '26', fileName: 'wave_3d_extended_settle.py', badge: "Module 26 \u2022 Extended Fluid Settle (3D)", title: "Extended 3D Fluid Settling after a Pebble Drop", subtitle: "Longer 700-frame version of the 3D pebble interaction showing the surface settling.",
-    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/10]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press, \u00a7\u00a7228\u2013232 (dispersive surface waves)."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm26', 14, f / 5); }
-  },
-  {
-    id: 'm28', num: '28', fileName: 'wave_3d_matrix_2x2.py', badge: "Module 28 \u2022 3D Wave Matrix (2\u00d72)", title: "Single vs Two Pebble Interaction: 3D Surface and 1D Profile", subtitle: "2\u00d72 panel: surface views on top, centre-line profiles below, for one pebble and two interacting pebbles.",
-    aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm28', 14, f / 5); }
-  },
-  {
     id: 'm29', num: '29', fileName: 'wave_3d_all_surface_views.py', badge: "Module 29 \u2022 All Surface Views (sequential 2\u00d72)", title: "Sequential 2\u00d72 Scenario Sets: Baseline Benchmark and Variations", subtitle: "Phase-by-phase sets of surface and profile views for the pebble scenarios.",
     aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
     references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press."],
@@ -9848,13 +8279,6 @@ const MODULES = [
     references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press."],
     getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
     render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm30', 14, f / 5); }
-  },
-  {
-    id: 'm31', num: '31', fileName: 'wave_3d_pebble_interaction_user.py', badge: "Module 31 \u2022 Pebble Interaction (original script)", title: "Two-Pebble Interaction: Fluid Wave Interference", subtitle: "Your original 3D wave interaction script, shown in full.",
-    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/10]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm31', 14, f / 5); }
   },
   {
     id: 'm32', num: '32', fileName: 'trapezoidal_basin_streamfunction_solutions.py', badge: "Module 32 \u2022 Trapezoidal Streamfunction Solutions", title: "Benchmark vs Caustic Reflection Streamfunction in the Trapezoidal Basin", subtitle: "Figures 3 and 4: forcing f(x) over a varying wavenumber with the benchmark and caustic streamfunction solutions.",
@@ -9876,13 +8300,6 @@ const MODULES = [
     references: ["Stern, M. E. (1960). The salt-fountain and thermohaline convection. Tellus, 12(2), 172\u2013175.", "Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press."],
     getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
     render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm34', 14, f / 5); }
-  },
-  {
-    id: 'm35', num: '35', fileName: 'salt_fingers_best_style.py', badge: "Module 35 \u2022 Salt Fingers (best-style still)", title: "Salt Fingers: Best-Style Still Frame", subtitle: "Archived script rendering the best-style still image.",
-    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/9]', totalFrames: 5, fps: 18, kind: 'frames', frameCount: 1,
-    references: ["Stern, M. E. (1960). The salt-fountain and thermohaline convection. Tellus, 12(2), 172\u2013175.", "Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press."],
-    getTelemetry: () => 'Still frame rendered from the real script',
-    render(ctx, w, h) { drawFrameSeq(ctx, w, h, 'm35', 1, 0); }
   },
   {
     id: 'm36', num: '36', fileName: 'salt_finger_simulations.py', badge: "Module 36 \u2022 Salt Fingers V5 Solver", title: "Salt Fingers: Version 5 Solver (1280 \u00d7 1024, Ra = 1.2\u00d710\u2075)", subtitle: "The V5 benchmark solver (Ra = 1.2\u00d710\u2075, inferno palette). Preview frames are from a reduced 384 \u00d7 192 domain of the same script; the full 1280 \u00d7 1024 run needs a GPU.",
@@ -9933,7 +8350,7 @@ function frameImg(id, i) {
   if (rec) return rec.ok ? rec.img : null;
   const img = new Image();
   rec = FRAME_CACHE[key] = { img, ok: false, tried: 0 };
-  const bases = ['assets/', '../assets/', '/fluid-research/assets/', 'https://waqasrasul123.github.io/fluid-research/assets/'];
+  const bases = ['assets/', '../assets/', '/fluid-research/assets/', 'https://waqasrasul.github.io/fluid-research/assets/'];
   const load = () => { img.src = bases[rec.tried] + id + '/f' + String(i).padStart(2, '0') + '.jpg'; };
   img.onload = () => {
     rec.ok = true;
@@ -9952,7 +8369,7 @@ function drawFrameSeq(ctx, w, h, id, n, pos, bg) {
   if (!base) {
     const failed = FRAME_CACHE[id + '/' + i0] && FRAME_CACHE[id + '/' + i0].failed;
     ctx.fillStyle = failed ? '#b45309' : '#64748b'; ctx.font = '13px "STIX Two Text", serif'; ctx.textAlign = 'center';
-    ctx.fillText(failed ? 'Frames not found: the assets/ folder is missing next to this page.' : 'Loading frames…', w / 2, h / 2);
+    ctx.fillText(failed ? 'Frames not found. Open the live site (waqasrasul.github.io/fluid-research) or keep the assets/ folder next to this page.' : 'Loading frames…', w / 2, h / 2);
     ctx.textAlign = 'left'; return;
   }
   const padB = 26, availW = w - 12, availH = h - padB - 6;
@@ -9965,10 +8382,30 @@ function drawFrameSeq(ctx, w, h, id, n, pos, bg) {
   if (b && a && t > 0.001 && i1 !== i0) { ctx.globalAlpha = t; ctx.drawImage(b, dx, dy, dw, dh); ctx.globalAlpha = 1; }
   else if (b && !a) ctx.drawImage(b, dx, dy, dw, dh);
 }
+function drawFrameCrops(ctx, w, h, id, n, pos, regions) {
+  // regions: [{sx,sy,sw,sh}] fractions of the source frame, stacked vertically and centred; every region is cross-faded between frames
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+  const i0 = Math.max(0, Math.min(n - 1, Math.floor(pos))), i1 = Math.min(n - 1, i0 + 1);
+  const a = frameImg(id, i0), b = frameImg(id, i1), base = a || b;
+  if (!base) { ctx.fillStyle = '#64748b'; ctx.font = '13px "STIX Two Text", serif'; ctx.textAlign = 'center'; ctx.fillText('Loading frames…', w / 2, h / 2); ctx.textAlign = 'left'; return; }
+  const W = base.naturalWidth, H = base.naturalHeight, tt = pos - i0;
+  const dims = regions.map((r) => [r.sw * W, r.sh * H]);
+  const totH = dims.reduce((s, d) => s + d[1], 0), maxW = Math.max(...dims.map((d) => d[0]));
+  const sc = Math.min((w - 12) / maxW, (h - 12) / totH);
+  let y = (h - totH * sc) / 2;
+  ctx.imageSmoothingQuality = 'high';
+  regions.forEach((r, i) => {
+    const dw = dims[i][0] * sc, dh = dims[i][1] * sc, x = (w - dw) / 2;
+    const draw = (img, al) => { ctx.globalAlpha = al; ctx.drawImage(img, r.sx * W, r.sy * H, dims[i][0], dims[i][1], x, y, dw, dh); ctx.globalAlpha = 1; };
+    if (a) draw(a, 1);
+    if (b && a && tt > 0.001 && i1 !== i0) draw(b, tt); else if (b && !a) draw(b, 1);
+    y += dh;
+  });
+}
 const SECTIONS = [
-  { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm17', 'm18', 'm19', 'm20', 'm21', 'm22', 'm23', 'm24', 'm32', 'm37', 'm38'] },
-  { key: 'waves', label: 'Water Waves', ids: ['m06', 'm07', 'm08', 'm25', 'm26', 'm28', 'm29', 'm30', 'm31'] },
-  { key: 'double', label: 'Double Diffusion', ids: ['m10', 'm33', 'm34', 'm35', 'm36', 'm39'] },
+  { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm23', 'm24', 'm32', 'm37', 'm38'] },
+  { key: 'waves', label: 'Water Waves', ids: ['m06', 'm07', 'm08', 'm29', 'm30'] },
+  { key: 'double', label: 'Double Diffusion', ids: ['m10', 'm33', 'm34', 'm36', 'm39'] },
   { key: 'bh', label: 'Black Holes', ids: ['m09'] },
   { key: 'quantum', label: 'Quantum Computation', ids: ['m13'] },
   { key: 'speech', label: 'Speech & AI', ids: ['m11'] }
@@ -10331,6 +8768,7 @@ function buildModuleCards() {
       </div>
 
       <div class="p-3 sm:p-4 bg-slate-950/60">
+        <div data-role="panel-title" class="mb-2 text-center text-xs sm:text-sm font-semibold text-slate-200 min-h-[1.25rem]">${escapeHtml(mod.panelTitle ? mod.panelTitle() : '')}</div>
         <div data-role="canvas-box" title="Tap to view full screen" class="relative w-full ${mod.aspectClass || 'aspect-[16/10]'} rounded-xl overflow-hidden border border-slate-700/70 bg-white shadow-inner cursor-zoom-in">
           <canvas class="w-full h-full block"></canvas>
         </div>
@@ -10352,6 +8790,8 @@ function buildModuleCards() {
             Reset
           </button>
         </div>
+
+        ${(mod.options && mod.options.length) ? `<div data-role="options-bar" class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-mono text-slate-400 shrink-0">${escapeHtml(mod.optionLabel || 'View')}:</span>${mod.options.map((o) => `<button type="button" data-option="${escapeHtml(o.id)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors">${escapeHtml(o.label)}</button>`).join('')}</div>` : ''}
 
         ${refsHtml}
       </div>
@@ -10405,6 +8845,20 @@ function buildModuleCards() {
       downloadFileSafe(mod.fileName, getModuleSource(mod), 'text/x-python');
     });
 
+    st.panelTitleEl = card.querySelector('[data-role="panel-title"]');
+    const optBtns = card.querySelectorAll('[data-option]');
+    const paintOptions = () => optBtns.forEach((bt) => {
+      const on = bt.getAttribute('data-option') === (mod.view || (mod.options && mod.options[0].id));
+      bt.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ' + (on ? 'bg-sky-500 text-slate-950 border-sky-400' : 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700');
+      bt.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    optBtns.forEach((bt) => bt.addEventListener('click', () => {
+      mod.view = bt.getAttribute('data-option');
+      if (typeof mod.onView === 'function') mod.onView(mod.view, st);
+      paintOptions();
+      renderSingleSimulation(st, true);
+    }));
+    if (optBtns.length) paintOptions();
     st.box = card.querySelector('[data-role="canvas-box"]');
     st.ratioPortrait = parseAspect(mod.aspectClass, false);
     st.ratioWide = parseAspect(mod.aspectClass, true);
@@ -10453,6 +8907,7 @@ function renderSingleSimulation(st, forceDraw) {
   }
   ctx.restore();
 
+  if (st.panelTitleEl && st.mod.panelTitle) { const pt = st.mod.panelTitle(); if (st.panelTitleEl.textContent !== pt) st.panelTitleEl.textContent = pt; }
   if (st.scrubber) st.scrubber.value = String(st.frame);
   if (st.frameLabel) st.frameLabel.textContent = `Frame ${st.frame + 1} / ${st.mod.totalFrames}`;
   if (st.telemetryEl) st.telemetryEl.textContent = st.mod.getTelemetry(st.frame);

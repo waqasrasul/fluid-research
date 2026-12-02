@@ -1,9 +1,9 @@
 # Fluid dynamics, wave attractors and quantum computation: open research code
 
 Computational research by Waqas Rasul (MSc Applied Mathematics, Leeds; BSc Mathematics, Nottingham Trent).
-Live site: https://waqasrasul123.github.io/fluid-research/
+Live site: https://waqasrasul.github.io/fluid-research/
 
-36 modules in six sections. Each module has its real Python source in `research-scripts/` (also viewable and downloadable on the site with "Inspect .py" / "Download").
+25 modules in six sections. Each module has its real Python source in `research-scripts/` (also viewable and downloadable on the site with "Inspect .py" / "Download").
 
 | Section | Contents |
 |---|---|
