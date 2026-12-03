@@ -1190,163 +1190,6 @@
        * C. COMPLETE PYTHON SOURCE SCRIPTS FOR ALL 9 MODULES
        * ------------------------------------------------------------------- */
       const PYTHON_SOURCES = {
-        m39: `import numpy as np
-import matplotlib.pyplot as plt
-import os
-import subprocess
-import gc
-
-print("=== DEPLOYING VERSION 26 (LOCKED STATIC CONTRAST - ZERO GLOW) ===")
-
-Nx, Nz = 1024, 768
-Lx, Lz = 20.0 * np.pi, 14.0 * np.pi  
-CFL_target = 0.20
-Pr, tau = 7.0, 0.01                 
-
-dx, dz = Lx / Nx, Lz / Nz
-x = np.linspace(0, Lx, Nx, endpoint=False)
-z = np.linspace(0, Lz, Nz, endpoint=False)
-X, Z = np.meshgrid(x, z, indexing='ij')
-
-kx = np.fft.fftfreq(Nx, d=dx) * (2.0 * np.pi)
-kz = np.fft.fftfreq(Nz, d=dz) * (2.0 * np.pi)
-KX, KZ = np.meshgrid(kx, kz, indexing='ij')
-
-Lap = -(KX**2 + KZ**2)
-InvLap = np.zeros_like(Lap)
-InvLap[Lap != 0] = 1.0 / Lap[Lap != 0]
-
-kx_max, kz_max = np.max(np.abs(kx)), np.max(np.abs(kz))
-DealiasMask = (np.abs(KX) < (2.0/3.0) * kx_max) & (np.abs(KZ) < (2.0/3.0) * kz_max)
-
-def compute_velocities(zeta_hat):
-    psi_hat = zeta_hat * InvLap
-    u = np.real(np.fft.ifft2(-1j * KZ * psi_hat))
-    w = np.real(np.fft.ifft2(1j * KX * psi_hat))
-    return psi_hat, u, w
-
-def compute_jacobian(f, u, w):
-    f_hat = np.fft.fft2(f)
-    dfdx = np.real(np.fft.ifft2(1j * KX * f_hat))
-    dfdz = np.real(np.fft.ifft2(1j * KZ * f_hat))
-    return u * dfdx + w * dfdz
-
-def get_derivatives(state_hat, Ra, Rs):
-    zeta_hat = state_hat[:, :, 0]
-    theta_hat = state_hat[:, :, 1]
-    sigma_hat = state_hat[:, :, 2]
-    
-    psi_hat, u, w = compute_velocities(zeta_hat)
-    zeta = np.real(np.fft.ifft2(zeta_hat))
-    theta = np.real(np.fft.ifft2(theta_hat))
-    sigma = np.real(np.fft.ifft2(sigma_hat))
-    
-    J_zeta = np.fft.fft2(compute_jacobian(zeta, u, w))
-    J_theta = np.fft.fft2(compute_jacobian(theta, u, w))
-    J_sigma = np.fft.fft2(compute_jacobian(sigma, u, w))
-    
-    d_zeta = -J_zeta + Pr * Lap * zeta_hat + Pr * Ra * 1j * KX * theta_hat + Pr * Rs * 1j * KX * sigma_hat
-    d_theta = -J_theta + Lap * theta_hat + 1j * KX * psi_hat
-    d_sigma = -J_sigma + tau * Lap * sigma_hat + 1j * KX * psi_hat
-    
-    return np.stack([d_zeta, d_theta, d_sigma], axis=-1) * np.expand_dims(DealiasMask, axis=-1)
-
-interface_y = Lz / 2.0
-base_state = np.zeros((Nx, Nz, 3))
-for j in range(Nz):
-    base_state[:, j, 1] = -0.5 * np.tanh((z[j] - interface_y) / 0.04)  
-    base_state[:, j, 2] =  0.5 * np.tanh((z[j] - interface_y) / 0.04)  
-
-state_hat_v5 = np.fft.fft2(base_state, axes=(0, 1))
-state_hat_v26 = np.fft.fft2(base_state, axes=(0, 1))
-
-np.random.seed(42)
-bg_noise = 0.003 * np.random.randn(Nx, Nz)
-seed = np.zeros((Nx, Nz, 3))
-seed[:, :, 1] = bg_noise
-seed[:, :, 2] = bg_noise
-seed_hat = np.fft.fft2(seed, axes=(0, 1))
-
-state_hat_v5 += seed_hat
-state_hat_v26 += seed_hat
-
-os.makedirs('v26_comparison_frames', exist_ok=True)
-os.makedirs('generated_media', exist_ok=True)
-output_path = "generated_media/crisp_salt_fingers_comparison_v26.mp4"
-
-video_frames = 160
-
-plt.style.use('dark_background')
-fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(16, 6), dpi=100)
-fig.patch.set_facecolor('#000000')
-ax1.set_facecolor('#000000')
-ax2.set_facecolor('#000000')
-
-print("Rendering side-by-side V26 comparison frames directly to disk...")
-for frame in range(video_frames):
-    if frame % 15 == 0:
-        print(f" -> Rendering Frame Loop: {frame} / {video_frames}")
-    
-    if frame > 0:
-        for _ in range(30):
-            _, u1, w1 = compute_velocities(state_hat_v5[:, :, 0])
-            max_v1 = np.max(np.sqrt(u1**2 + w1**2))
-            dt1 = np.min([0.0003, (CFL_target * dx) / (max_v1 + 1e-6), (CFL_target * dz) / (max_v1 + 1e-6)]) if max_v1 > 1e-6 else 0.0002
-            k1 = get_derivatives(state_hat_v5, 80000.0, 160000.0)
-            k2 = get_derivatives(state_hat_v5 + 0.5 * dt1 * k1, 80000.0, 160000.0)
-            k3 = get_derivatives(state_hat_v5 + 0.5 * dt1 * k2, 80000.0, 160000.0)
-            k4 = get_derivatives(state_hat_v5 + dt1 * k3, 80000.0, 160000.0)
-            state_hat_v5 += (dt1 / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-
-            _, u2, w2 = compute_velocities(state_hat_v26[:, :, 0])
-            max_v2 = np.max(np.sqrt(u2**2 + w2**2))
-            dt2 = np.min([0.0003, (CFL_target * dx) / (max_v2 + 1e-6), (CFL_target * dz) / (max_v2 + 1e-6)]) if max_v2 > 1e-6 else 0.0002
-            j1 = get_derivatives(state_hat_v26, 80000.0, 160000.0)
-            j2 = get_derivatives(state_hat_v26 + 0.5 * dt2 * j1, 80000.0, 160000.0)
-            j3 = get_derivatives(state_hat_v26 + 0.5 * dt2 * j2, 80000.0, 160000.0)
-            j4 = get_derivatives(state_hat_v26 + dt2 * j3, 80000.0, 160000.0)
-            state_hat_v26 += (dt2 / 6.0) * (j1 + 2.0 * j2 + 2.0 * j3 + j4)
-
-    salinity_v5 = np.real(np.fft.ifft2(state_hat_v5, axes=(0, 1)))[:, :, 2]
-    salinity_v26 = np.real(np.fft.ifft2(state_hat_v26, axes=(0, 1)))[:, :, 2]
-
-    ax1.clear()
-    ax2.clear()
-
-    im1 = ax1.imshow(salinity_v5.T, cmap='inferno', origin='lower', extent=[0, Lx, 0, Lz], aspect='equal')
-    im1.set_clim(vmin=np.percentile(salinity_v5, 1.0), vmax=np.percentile(salinity_v5, 99.0))
-    ax1.set_title("Original Benchmark (Version 5)", fontsize=14, color='white', pad=10)
-    ax1.axis('off')
-
-    # LOCKED STATIC CONTRAST: Perfect rich red/blue with zero initial glow or washout
-    im2 = ax2.imshow(salinity_v26.T, cmap='coolwarm', origin='lower', extent=[0, Lx, 0, Lz], aspect='equal', vmin=-0.5, vmax=0.5)
-    ax2.set_title("New Improved Model (Version 26)", fontsize=14, color='white', pad=10)
-    ax2.axis('off')
-
-    plt.tight_layout()
-    frame_filename = f"v26_comparison_frames/frame_{frame:04d}.png"
-    plt.savefig(frame_filename, facecolor=fig.get_facecolor(), edgecolor='none', dpi=100)
-    gc.collect()
-
-plt.close(fig)
-
-print("Stitching V26 comparison frames into MP4 with FFmpeg...")
-ffmpeg_cmd = [
-    'ffmpeg', '-y', '-framerate', '30',
-    '-i', 'v26_comparison_frames/frame_%04d.png',
-    '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
-    '-movflags', '+faststart', '-b:v', '10M',
-    output_path
-]
-subprocess.run(ffmpeg_cmd, check=True)
-
-for frame in range(video_frames):
-    fpath = f"v26_comparison_frames/frame_{frame:04d}.png"
-    if os.path.exists(fpath):
-        os.remove(fpath)
-
-print(f"[SUCCESS] V26 Comparison simulation complete & encoded: {output_path}")
-`,
         m37: `# NOTE: two small fixes versus the pasted original: colorbar(..., ax=ax1) and ray_lines use plot(...)[0], so the script runs on current Matplotlib.
 # Author: Waqas Rasul
 import numpy as np
@@ -1860,538 +1703,6 @@ def run_perfect_nature_replication_simulation():
 if __name__ == "__main__":
     run_perfect_nature_replication_simulation()
 `,
-        m29: `# Author: Waqas Rasul
-# All surface views and wave dispersions: sequential 2x2 (Set 1 baseline, Set 2 altered physics)
-import numpy as np
-
-import matplotlib.pyplot as plt
-
-import matplotlib.animation as animation
-from mpl_toolkits.mplot3d import Axes3D
-# ==============================================================================
-
-# 1. Unified Physics & Spatial Parameters
-# ==============================================================================
-
-g = 9.81         # Acceleration due to gravity (m/s**2)
-
-N_modes=200 # Spectral components
-x_max, y_max = 40.0, 40.0
-
-Nx, Ny = 130,130 # Unified grid resolution
-sigma = 1.0       # Splash width
-
-A0 = 1.7        # Base amplitude
-
-x_offset = 8.0 # Spatial separation from origin
-
-damping =0.14 #Smooth energy decay friction
-
-# Shared Spatial Coordinate Mesh Matrix
-x = np.linspace(-x_max, x_max, Nx)
-
-y = np.linspace(-y_max, y_max, Ny)
-
-X, Y = np.meshgrid(x, y)
-
-# Radius matrices for wave center profiles
-R_center = np.sqrt(X**2 + Y**2)
-
-R1 = np.sqrt((X + x_offset)**2 + Y**2)
-
-R2 = np.sqrt((X - x_offset)**2 + Y**2)
-
-k = np.linspace(0.1, 10.0, N_modes)
-
-dk = k[1] - k[0]
-
-omega = np.sqrt(g * k)
-
-center_y_idx = Ny // 2
-
-# ==============================================================================
-
-# 2. Case Tracking Configurations (Release & Fall Physics)
-# ==============================================================================
-
-h_base = 6.0
-
-t_fall_base = np.sqrt(2 * h_base / g)
-
-# --- BLOCK 1 TIMINGS (0.0s - 15.0s) ---
-t_hit_b1_col1 = t_fall_base
-
-t_hit_b1_col2 = t_fall_base
-
-# --- BLOCK 2 TIMINGS (15.0s - 30.0s) ---
-t_rel_b2_c1_p1 = 0.0
-
-t_rel_b2_c1_p2=1.5
-
-t_hit_b2_col1_p1 = t_rel_b2_c1_p1 + t_fall_base
-
-t_hit_b2_col1_p2 = t_rel_b2_c1_p2 + t_fall_base
-
-h_b2_c2_p1, h_b2_c2_p2 = 8.0, 3.0
-t_fall_b2_c2_p1 = np.sqrt(2 * h_b2_c2_p1/g)
-t_fall_b2_c2_p2 = np.sqrt(2 * h_b2_c2_p2 / g)
-t_hit_b2_col2_p1 = t_fall_b2_c2_p1
-t_hit_b2_col2_p2 = t_fall_b2_c2_p2
-# ==============================================================================
-# 3. Spectral Windowing Setup
-# ==============================================================================
-F_k_base = (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
-alpha = 0.2
-window = np.ones_like(k)
-taper_len = int(alpha * N_modes)
-if taper_len > 0:
-    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
-F_k_windowed_base = F_k_base * window
-# ==============================================================================
-# 4. 2x2 Subplot Grid Configuration
-# ==============================================================================
-fig, axs = plt.subplots(2, 2, figsize=(14, 11),
-                        gridspec_kw={'height_ratios': [3.6, 1.0]})
-fig.subplots_adjust(left=0.05, right=0.95, bottom=0.08, top=0.88, wspace=0.16,
-                    hspace=0.48)
-fig.delaxes(axs[0, 0])
-fig.delaxes(axs[0, 1])
-ax3d_1 = fig.add_subplot(2, 2, 1, projection='3d', computed_zorder=False)
-ax3d_2 = fig.add_subplot(2, 2, 2, projection='3d', computed_zorder=False)
-# Position adjustments to prevent clipping text
-for ax3d in [ax3d_1, ax3d_2]:
-    ax3d.set_zlim(-1.0, 8.5)
-    ax3d.axis('off')
-    pos = ax3d.get_position()
-    ax3d.set_position([pos.x0, pos.y0 - 0.04, pos.width, pos.height * 1.15])
-    ax3d.dist = 3.6
-    ax3d.view_init(elev=32, azim=-45)
-ax2d_1, ax2d_2 = axs[1, 0], axs[1, 1]
-for ax2d in [ax2d_1, ax2d_2]:
-    ax2d.set_xlim(-x_max, x_max)
-    ax2d.set_ylim(-0.9, 1.9)
-    ax2d.grid(True, linestyle=':', alpha=0.5)
-    ax2d.set_xlabel(r'Spatial Distance, $x$ ($\\mathrm{m}$)', fontsize=9)
-ax2d_1.set_ylabel(r'Wave Amplitude, $\\eta$', fontsize=11)
-# Persistent line track references
-line1, = ax2d_1.plot(x, np.zeros_like(x), color='#004c6d', linewidth=2.5)
-line2, = ax2d_2.plot(x, np.zeros_like(x), color='#990000', linewidth=2.5)
-# Text canvas tracking objects
-time_text = fig.text(0.5, 0.94, "", ha='center', fontsize=13, fontweight='bold', color='black')
-set_banner = fig.text(0.5, 0.91, "", ha='center', fontsize=12, color='#495057')
-# ==============================================================================
-# 5. Physics Calculation Kernel
-# ==============================================================================
-def compute_wave_profile(R, t_wave):
-    if t_wave <= 0:
-        return np.zeros_like(R)
-    eta_accum = np.zeros_like(R)
-    eps = 0.12
-    decay = np.exp(-damping * t_wave)
-    F_k_windowed = A0 * F_k_windowed_base
-    for i in range(N_modes):
-        kw = k[i]
-        om = omega[i]
-        amp = F_k_windowed[i] * dk
-        j0 = np.cos(kw * R - om * t_wave) / np.sqrt(eps + kw * R)
-        eta_accum += amp * j0
-    return eta_accum * 0.48 * decay
-# ==============================================================================
-# 6. Core Sequential Animation Loop
-# ==============================================================================
-def update(frame):
-    t_sim = frame * 0.045
-    # Wipe temporary surface elements cleanly
-    for ax3d in [ax3d_1, ax3d_2]:
-        for art in list(ax3d.collections):
-            art.remove()
-    eta1 = np.zeros_like(X)
-    eta2 = np.zeros_like(X)
-    # -------------------------------------------------------
-    # PHASE 1 ACTIVE DISPLAY: Original Scenarios (t < 15.0s)
-    # -------------------------------------------------------
-    if t_sim < 15.0:
-        set_banner.set_text(r'$\\mathrm{\\mathbf{SET\\ 1:\\ Baseline\\ Benchmark\\ Dropping\\ Sequences}}$')
-        ax3d_1.set_title(r'$\\mathrm{Single\\ Pebble\\ Drop\\ -\\ [Origin]}$', fontsize=11,
-                         pad=4)
-        ax3d_2.set_title(r'$\\mathrm{Twin\\ Pebble\\ Interaction\\ -\\ [Symmetrical]}$',
-                         fontsize=11, pad=4)
-        ax2d_1.set_title(r'$\\mathrm{Single\\ Benchmark:\\ }\\eta(x, Y=0)$', fontsize=10,
-                         pad=10)
-        ax2d_2.set_title(r'$\\mathrm{Twin\\ Benchmark:\\ }\\eta(x, Y=0)$', fontsize=10,
-                         pad=10)
-        # Left Axis: Single Center Pebble
-        if t_sim < t_hit_b1_col1:
-            z1 = max(0.0, h_base - 0.5 * g * t_sim**2)
-            ax3d_1.scatter([0], [0], [z1], color='black', edgecolor='black', s=160,
-                           depthshade=False, zorder=10)
-        else:
-            eta1 += compute_wave_profile(R_center, t_sim - t_hit_b1_col1)
-            if abs(t_sim - t_hit_b1_col1) < 0.025:
-                eta1 += A0 * np.exp(-0.5 * (R_center / sigma)**2)
-        # Right Axis: Simultaneous Twin Pebbles
-        if t_sim < t_hit_b1_col2:
-            z2 = max(0.0, h_base - 0.5 * g * t_sim**2)
-            ax3d_2.scatter([-x_offset, x_offset], [0, 0], [z2, z2], color='black', edgecolor='black',
-                           s=160, depthshade=False, zorder=10)
-        else:
-            t_w = t_sim - t_hit_b1_col2
-            eta2 += compute_wave_profile(R1, t_w) + compute_wave_profile(R2, t_w)
-            if abs(t_sim - t_hit_b1_col2) < 0.025:
-                eta2 += A0 * np.exp(-0.5 * (R1 / sigma)**2) + A0 * np.exp(-0.5 * (R2 / sigma)**2)
-        time_clock = t_sim
-    # ---------------------------------------------------------
-    # PHASE 2 ACTIVE DISPLAY: Advanced Scenarios (15.0s <= t < 30.0s)
-    # ---------------------------------------------------------
-    else:
-        t_phase2 = t_sim - 15.0
-        set_banner.set_text(r'$\\mathrm{\\mathbf{SET\\ 2:\\ Altered\\ Physics\\ Parameter\\ Variations}}$')
-        ax3d_1.set_title(r'$\\mathrm{Delayed\\ Release\\ -\\ [1.5s\\ Offset]}$', fontsize=11,
-                         pad=4)
-        ax3d_2.set_title(r'$\\mathrm{Different\\ Launch\\ Heights\\ -\\ [8m\\ vs\\ 3m]}$',
-                         fontsize=11, pad=4)
-        ax2d_1.set_title(r'$\\mathrm{Delayed\\ Variant:\\ }\\eta(x, Y=0)$', fontsize=10, pad=10)
-        ax2d_2.set_title(r'$\\mathrm{Variable\\ Heights:\\ }\\eta(x, Y=0)$', fontsize=10, pad=10)
-
-        # Left Axis: Delayed Drop Variant
-        if t_phase2 < t_hit_b2_col1_p1:
-            z1_b2 = max(0.0, h_base - 0.5 * g * t_phase2**2)
-            ax3d_1.scatter([-x_offset], [0], [z1_b2], color='black', edgecolor='black', s=160,
-                           depthshade=False, zorder=10)
-        else:
-            eta1 += compute_wave_profile(R1, t_phase2 - t_hit_b2_col1_p1)
-            if abs(t_phase2 - t_hit_b2_col1_p1) < 0.025:
-                eta1 += A0 * np.exp(-0.5 * (R1 / sigma)**2)
-        if t_phase2 < t_hit_b2_col1_p2:
-            if t_phase2 >= t_rel_b2_c1_p2:
-                z2_b2 = max(0.0, h_base - 0.5 * g * (t_phase2 - t_rel_b2_c1_p2)**2)
-                ax3d_1.scatter([x_offset], [0], [z2_b2], color='black', edgecolor='black', s=160,
-                               depthshade=False, zorder=10)
-        else:
-            eta1 += compute_wave_profile(R2, t_phase2 - t_hit_b2_col1_p2)
-            if abs(t_phase2 - t_hit_b2_col1_p2) < 0.025:
-                eta1 += A0 * np.exp(-0.5 * (R2 / sigma)**2)
-        # Right Axis: Variable Launch Heights Variant
-        if t_phase2 < t_hit_b2_col2_p1:
-            z4_1 = max(0.0, h_b2_c2_p1 - 0.5 * g * t_phase2**2)
-            ax3d_2.scatter([-x_offset], [0], [z4_1], color='black', edgecolor='black', s=160,
-                           depthshade=False, zorder=10)
-        else:
-            eta2 += compute_wave_profile(R1, t_phase2 - t_hit_b2_col2_p1)
-            if abs(t_phase2 - t_hit_b2_col2_p1) < 0.025:
-                eta2 += A0 * np.exp(-0.5 * (R1 / sigma)**2)
-        if t_phase2 < t_hit_b2_col2_p2:
-            z4_2 = max(0.0, h_b2_c2_p2 - 0.5 * g * t_phase2**2)
-            ax3d_2.scatter([x_offset], [0], [z4_2], color='black', edgecolor='black', s=160,
-                           depthshade=False, zorder=10)
-        else:
-            eta2 += compute_wave_profile(R2, t_phase2 - t_hit_b2_col2_p2)
-            if abs(t_phase2 - t_hit_b2_col2_p2) < 0.025:
-                eta2 += A0 * np.exp(-0.5 * (R2 / sigma)**2)
-        time_clock = t_phase2
-
-    # Clean small floating-point structures & project geometries
-
-    eta1[np.abs(eta1) < 1e-3] = 0.0
-
-    eta2[np.abs(eta2) < 1e-3] = 0.0
-
-    ax3d_1.plot_surface(X, Y, eta1, cmap='YlGnBu_r', edgecolor='none',
-                        vmin=-0.5, vmax=1.2, zorder=1)
-
-    ax3d_2.plot_surface(X, Y, eta2, cmap='YlGnBu_r', edgecolor='none',
-                        vmin=-0.5, vmax=1.2, zorder=1)
-
-    line1.set_ydata(eta1[center_y_idx, :])
-
-    line2.set_ydata(eta2[center_y_idx, :])
-    time_text.set_text(r"$\\mathrm{{Current\\ Phase\\ Elapsed\\ Timer,}}\\ t = {:.2f}\\,\\mathrm{{s}}$".format(time_clock))
-
-    return line1, line2
-# ==============================================================================
-# 7. Compilation Pipeline
-# ==============================================================================
-total_duration = 30.0 # Combined sequence timeline metrics (15s per block)
-total_frames = int(total_duration / 0.045)
-print(f"Compiling a 2-stage sequential 2x2 fluid animation layout ({total_frames} frames)...")
-ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
-try:
-    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Wave Lab'),
-                                    bitrate=3000)
-    ani.save('wave_sequential_matrix_2x2.mp4', writer=writer)
-
-    print("SUCCESS: 30-second sequenced 2x2 simulation video compiled safely.")
-
-except Exception as e:
-    ani.save('wave_sequential_matrix_2x2.html', writer=animation.HTMLWriter(fps=25))
-    print("SUCCESS: Sequential settled HTML interactive canvas generated.")
-`,
-        m30: `# Author: Waqas Rasul
-# 2x4 3D wave interaction and dispersions: four scenarios side by side (3D surface + 1D profile)
-import numpy as np
-
-import matplotlib.pyplot as plt
-
-import matplotlib.animation as animation
-from mpl_toolkits.mplot3d import Axes3D
-# ==============================================================================
-
-# 1. Unified Physics & Spatial Parameters
-# ==============================================================================
-
-g = 9.81         # Acceleration due to gravity (m/s**2)
-
-N_modes=200 # Spectral components
-x_max, y_max = 40.0, 40.0
-
-Nx, Ny = 130,130 # Unified grid resolution
-sigma = 1.0       # Splash width
-
-A0 = 1.7        # Base amplitude
-
-x_offset = 8.0 # Spatial separation from origin
-
-damping =0.14 #Smooth energy decay friction
-
-# Shared Spatial Coordinate Mesh Matrix
-x = np.linspace(-x_max, x_max, Nx)
-
-y = np.linspace(-y_max, y_max, Ny)
-
-X, Y = np.meshgrid(x, y)
-
-# Radius matrices for wave center profiles
-R_center = np.sqrt(X**2 + Y**2)
-
-R1 = np.sqrt((X + x_offset)**2 + Y**2)
-
-R2 = np.sqrt((X - x_offset)**2 + Y**2)
-
-k = np.linspace(0.1, 10.0, N_modes)
-
-dk = k[1] - k[0]
-
-omega = np.sqrt(g * k)
-
-center_y_idx = Ny // 2
-
-# ==============================================================================
-
-# 2. Case Tracking Configurations (Release & Fall Physics)
-# ==============================================================================
-
-# Reference Heights
-
-h_base = 6.0
-
-t_fall_base = np.sqrt(2 * h_base / g)
-
-# --- COL 1: Original Scenario (Single Pebble, Centre) ---
-
-t_hit_c1 = t_fall_base
-
-# --- COL 2: Original Scenario (Two Pebbles, Symmetrical) ---
-
-t_hit_c2 = t_fall_base
-
-# --- COL 3: Delayed Drop Scenario (Same Height, Delay Shifted) ---
-
-t_rel_c3_p1 = 0.0
-
-t_rel_c3_p2 =1.5
-
-t_hit_c3_p1 = t_rel_c3_p1 + t_fall_base
-t_hit_c3_p2 = t_rel_c3_p2 + t_fall_base
-# --- COL 4: Different Heights Scenario (Simultaneous Release) ---
-h_c4_p1, h_c4_p2 = 8.0, 3.0
-t_fall_c4_p1 = np.sqrt(2 * h_c4_p1 /g)
-t_fall_c4_p2 = np.sqrt(2 * h_c4_p2 / g)
-t_hit_c4_p1 = t_fall_c4_p1
-t_hit_c4_p2 = t_fall_c4_p2
-# ==============================================================================
-# 3. Spectral Windowing Setup
-# ==============================================================================
-F_k_base = (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
-alpha = 0.2
-window = np.ones_like(k)
-taper_len = int(alpha * N_modes)
-if taper_len > 0:
-    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
-F_k_windowed_base = F_k_base * window
-# ==============================================================================
-# 4. 2x4 Subplot Architecture Configuration
-# ==============================================================================
-# Sized dynamically with structural margins to accommodate text positioning
-fig, axs = plt.subplots(2, 4, figsize=(22, 11),
-                        gridspec_kw={'height_ratios': [3.6, 1.0]})
-fig.subplots_adjust(left=0.04, right=0.96, bottom=0.08, top=0.88, wspace=0.22,
-                    hspace=0.45)
-# Setup the 3D rows cleanly
-ax3d = []
-titles_3d = [
-    r'$\\mathbf{Scenario\\ 1:\\ Single\\ Pebble}$\\n3D Surface View ($x=0$)',
-    r'$\\mathbf{Scenario\\ 2:\\ Twin\\ Pebbles}$\\n3D Surface View ($x=\\pm 8$)',
-    r'$\\mathbf{Scenario\\ 3:\\ Delayed\\ Drop}$\\n3D Surface View ($\\Delta t = 1.5\\,\\mathrm{s}$)',
-    r'$\\mathbf{Scenario\\ 4:\\ Varied\\ Heights}$\\n3D Surface View ($h_1=8\\,\\mathrm{m},\\ h_2=3\\,\\mathrm{m}$)'
-]
-for i in range(4):
-    fig.delaxes(axs[0, i])
-    ax = fig.add_subplot(2, 4, i + 1, projection='3d', computed_zorder=False)
-    ax.set_zlim(-1.0, 8.5)
-    ax.axis('off')
-    pos = ax.get_position()
-    # Boost dimensions vertically to take advantage of dead space
-    ax.set_position([pos.x0, pos.y0 - 0.03, pos.width, pos.height * 1.12])
-    ax.dist = 3.8
-    ax.view_init(elev=32, azim=-45)
-    ax.set_title(titles_3d[i], fontsize=11, pad=10)
-    ax3d.append(ax)
-# Setup the matching 2D bottom layout
-ax2d = [axs[1, i] for i in range(4)]
-titles_2d = [
-    r'Single Drop Profile: $\\eta(x, Y=0)$',
-    r' Twin Symmetrical Profile: $\\eta(x, Y=0)$',
-    r'Delayed Drop Profile: $\\eta(x, Y=0)$',
-    r'Variable Heights Profile: $\\eta(x, Y=0)$'
-]
-for i, (ax, title) in enumerate(zip(ax2d, titles_2d)):
-    ax.set_xlim(-x_max, x_max)
-    ax.set_ylim(-0.9, 1.9)
-    ax.grid(True, linestyle=':', alpha=0.5)
-    ax.set_xlabel(r'Spatial Coordinate, $x$ ($\\mathrm{m}$)', fontsize=9)
-    if i == 0:
-        ax.set_ylabel(r'Wave Amplitude, $\\eta$',
-                      fontsize=11)
-
-    ax.set_title(title, fontsize=10, pad=10)
-# Initialize Artist Storage Pipelines
-surfs = [None] * 4
-lines = [None] * 4
-line_colors = ['#004c6d', '#257d9d', '#990000', '#c45a11']
-Z_flat = np.zeros_like(X)
-for i in range(4):
-    surfs[i] = ax3d[i].plot_surface(X, Y, Z_flat, cmap='YlGnBu_r', edgecolor='none',
-                                    vmin=-0.5, vmax=1.2, zorder=1)
-    lines[i], = ax2d[i].plot(x, np.zeros_like(x), color=line_colors[i], linewidth=2.5)
-time_text = fig.text(0.5, 0.94, "", ha='center', fontsize=14, fontweight='bold', color='black')
-# ==============================================================================
-# 5. Physics Helper Kernel
-# ==============================================================================
-def compute_wave_profile(R, t_wave):
-    if t_wave <= 0:
-        return np.zeros_like(R)
-    eta_accum = np.zeros_like(R)
-    eps = 0.12
-    decay = np.exp(-damping * t_wave)
-    F_k_windowed = A0 * F_k_windowed_base
-    for i in range(N_modes):
-        kw = k[i]
-        om = omega[i]
-        amp = F_k_windowed[i] * dk
-        j0 = np.cos(kw * R - om * t_wave) / np.sqrt(eps + kw * R)
-        eta_accum += amp * j0
-    return eta_accum * 0.48 * decay
-# ==============================================================================
-# 6. Unified Core Animation Pipeline
-# ==============================================================================
-def update(frame):
-    t_sim = frame * 0.045
-    # Wipe canvas structures safely
-    for i in range(4):
-        for art in list(ax3d[i].collections):
-            art.remove()
-    eta = [np.zeros_like(X) for _ in range(4)]
-    # -------------------------------------------------------
-    # COLUMN 1: Original Single Pebble Drop
-    # -------------------------------------------------------
-    if t_sim < t_hit_c1:
-        z_c1 = max(0.0, h_base - 0.5 * g * t_sim**2)
-        ax3d[0].scatter([0], [0], [z_c1], color='black', edgecolor='black', s=160,
-                        depthshade=False, zorder=10)
-    else:
-        eta[0] += compute_wave_profile(R_center, t_sim - t_hit_c1)
-    # -------------------------------------------------------
-    # COLUMN 2: Original Symmetrical Twin Pebble Drop
-    # -------------------------------------------------------
-    if t_sim < t_hit_c2:
-        z_c2 = max(0.0, h_base - 0.5 * g * t_sim**2)
-        ax3d[1].scatter([-x_offset, x_offset], [0, 0], [z_c2, z_c2], color='black', edgecolor='black',
-                        s=160, depthshade=False, zorder=10)
-    else:
-        eta[1] += compute_wave_profile(R1, t_sim - t_hit_c2) + compute_wave_profile(R2, t_sim - t_hit_c2)
-    # -------------------------------------------------------
-    # COLUMN 3: Delayed Symmetrical Drop
-    # -------------------------------------------------------
-    if t_sim < t_hit_c3_p1:
-        z3_1 = max(0.0, h_base - 0.5 * g * t_sim**2)
-        ax3d[2].scatter([-x_offset], [0], [z3_1], color='black', edgecolor='black', s=160,
-                        depthshade=False, zorder=10)
-    else:
-        eta[2] += compute_wave_profile(R1, t_sim - t_hit_c3_p1)
-
-    if t_sim < t_hit_c3_p2:
-        if t_sim >= t_rel_c3_p2:
-            z3_2 = max(0.0, h_base - 0.5 * g * (t_sim - t_rel_c3_p2)**2)
-            ax3d[2].scatter([x_offset], [0], [z3_2], color='black', edgecolor='black', s=160,
-                            depthshade=False, zorder=10)
-    else:
-        eta[2] += compute_wave_profile(R2, t_sim - t_hit_c3_p2)
-    # -------------------------------------------------------
-    # COLUMN 4: Varied Target Heights Drop
-    # -------------------------------------------------------
-    if t_sim < t_hit_c4_p1:
-        z4_1 = max(0.0, h_c4_p1 - 0.5 * g * t_sim**2)
-        ax3d[3].scatter([-x_offset], [0], [z4_1], color='black', edgecolor='black', s=160,
-                        depthshade=False, zorder=10)
-    else:
-        eta[3] += compute_wave_profile(R1, t_sim - t_hit_c4_p1)
-
-    if t_sim < t_hit_c4_p2:
-        z4_2 = max(0.0, h_c4_p2 - 0.5 * g * t_sim**2)
-        ax3d[3].scatter([x_offset], [0], [z4_2], color='black', edgecolor='black', s=160,
-                        depthshade=False, zorder=10)
-    else:
-        eta[3] += compute_wave_profile(R2, t_sim - t_hit_c4_p2)
-    # Handle explicit boundary states right on frames of contact
-    contact_checks = [
-        (t_hit_c1, [R_center], 0), (t_hit_c2, [R1, R2], 1),
-        (t_hit_c3_p1, [R1], 2), (t_hit_c3_p2, [R2], 2),
-        (t_hit_c4_p1, [R1], 3), (t_hit_c4_p2, [R2], 3)
-    ]
-    for t_hit, r_mats, idx in contact_checks:
-        if abs(t_sim - t_hit) < 0.025:
-            for r_mat in r_mats:
-                eta[idx] += A0 * np.exp(-0.5 * (r_mat / sigma)**2)
-    # Render surface mappings and cross-sections
-    for i in range(4):
-        eta[i][np.abs(eta[i]) < 1e-3] = 0.0
-        ax3d[i].plot_surface(X, Y, eta[i], cmap='YlGnBu_r', edgecolor='none',
-                             vmin=-0.5, vmax=1.2, zorder=1)
-        lines[i].set_ydata(eta[i][center_y_idx, :])
-
-    # Centred runtime configuration using standard raw math text strings
-    time_text.set_text(r"$\\mathrm{{Unified\\ Simulation\\ System\\ Runtime,}}\\ t = {:.2f}\\,\\mathrm{{s}}$".format(t_sim))
-    return lines
-# ==============================================================================
-# 7. Computation Pipeline
-# ==============================================================================
-total_duration = 15.0
-total_frames = int(total_duration / 0.045)
-print(f"Compiling a unified 2x4 layout visual matrix ({total_frames} frames)...")
-ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
-
-try:
-    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Wave Lab'),
-                                    bitrate=3000)
-
-    ani.save('wave_synchronized_matrix_2x4.mp4', writer=writer)
-    print("SUCCESS: Unified 2x4 layout video compiled safely.")
-except Exception as e:
-    # NOTE: the source PDF ends at "except Exception as e:" (truncated); the lines
-    # below follow the HTML fallback used in the sibling scripts.
-    ani.save('wave_synchronized_matrix_2x4.html', writer=animation.HTMLWriter(fps=25))
-    print("SUCCESS: Unified 2x4 layout HTML interactive window compiled safely.")
-`,
         m32: `# =============================================================================
 # ULTIMATE RIGOROUS WAVE ATTRACTOR ANIMATION SCRIPT (PERFECTLY ALIGNED)
 # Features: Mathematically Locked X-Axis Alignment, Tiny Gap Between f(x) &
@@ -2636,435 +1947,6 @@ ani = animation.FuncAnimation(fig, update, frames=240, interval=100)
 ani.save("Wave_attractor_final_perfect.mp4", writer='ffmpeg', dpi=150)
 plt.show()
 print("Final perfectly aligned widescreen animation saved successfully!")
-`,
-        m33: `# Author: Waqas Rasul
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-#
-#1. PHYSICAL & GEOMETRIC PARAMETERS (Uncompromised High-Fidelity Setup)
-#
-Nx = 384        # Full horizontal resolution preserves crisp micro-scale walls
-Nz = 256        # Full vertical resolution ensures sharp plume cap structures
-Lx =12.0*np.pi # Wide tank accommodates your massive finger pack
-Lz=6.0*np.pi # Vertical depth slot matching your exact proportions
-fps = 24        # Standard smooth video frame rate
-video_length_secs = 10
-total_frames = fps * video_length_secs # Exactly 240 frames for a 10-second run
-steps_per_frame = 12 # Full temporal steps captured between prints for rolling motion
-CFL_target =0.12 # Strict high-precision stability constraint
-
-# YOUR EXACT PROVEN PHYSICAL CONSTANTS
-Pr=7.0         # Prandtl number (seawater)
-tau = 0.03       # Low Salt diffusion coefficient (yields sharp boundaries)
-Ra = 7000.0      # Powerful thermal driving force
-Rs = 5500.0      # Saline counterbalancing stabilization layer (Ra > Rs)
-
-#
-# 2. SPECTRAL OPERATORS SETUP
-#
-dx = Lx / Nx
-dz=Lz/Nz
-x = np.linspace(0, Lx, Nx, endpoint=False)
-z = np.linspace(0, Lz, Nz, endpoint=False)
-X, Z = np.meshgrid(x, z, indexing='ij')
-kx = np.fft.fftfreq(Nx, d=dx) * (2.0 * np.pi)
-kz = np.fft.fftfreq(Nz, d=dz) * (2.0 * np.pi)
-KX, KZ = np.meshgrid(kx, kz, indexing='ij')
-Lap = -(KX**2 + KZ**2)
-InvLap = np.zeros_like(Lap)
-InvLap[Lap != 0] = 1.0 / Lap[Lap != 0]
-# Standard 2/3 de-aliasing mask to block high-frequency spectral grid noise
-kx_max = np.max(np.abs(kx))
-kz_max = np.max(np.abs(kz))
-DealiasMask = (np.abs(KX) < (2.0/3.0)*kx_max) * (np.abs(KZ) < (2.0/3.0)*kz_max)
-
-# High-Order Hyperviscosity filter to maintain stability over deep mixing passes
-K_norm = np.sqrt((KX/kx_max)**2 + (KZ/kz_max)**2)
-GridFilter = np.exp(-22.0 * (K_norm)**8) * DealiasMask
-#
-# 3. KINEMATIC & DE-ALIASED ADVECTIVE ENGINE
-#
-def compute_velocities(zeta_hat):
-    psi_hat = zeta_hat * InvLap
-    u = np.real(np.fft.ifft2(-1j * KZ * psi_hat))
-    w = np.real(np.fft.ifft2(1j * KX * psi_hat))
-    return psi_hat, u, w
-
-def compute_jacobian(f, u, w):
-    f_hat = np.fft.fft2(f)
-    dfdx = np.real(np.fft.ifft2(1j * KX * f_hat))
-    dfdz = np.real(np.fft.ifft2(1j * KZ * f_hat))
-    return u * dfdx + w * dfdz
-
-def get_derivatives(state_hat):
-    zeta_hat = state_hat[:, :, 0]
-    theta_hat = state_hat[:, :, 1]
-    sigma_hat = state_hat[:, :, 2]
-    psi_hat, u, w = compute_velocities(zeta_hat)
-    zeta = np.real(np.fft.ifft2(zeta_hat))
-    theta = np.real(np.fft.ifft2(theta_hat))
-    sigma = np.real(np.fft.ifft2(sigma_hat))
-    J_zeta = np.fft.fft2(compute_jacobian(zeta, u, w))
-    J_theta = np.fft.fft2(compute_jacobian(theta, u, w))
-    J_sigma = np.fft.fft2(compute_jacobian(sigma, u, w))
-
-    # Non-linear coupled evolution engine equations matching your best setup
-    d_zeta = -J_zeta + Pr * Lap * zeta_hat - Pr * Ra * 1j * KX * theta_hat + Pr * Rs * 1j * KX * sigma_hat
-    d_theta = -J_theta + Lap * theta_hat - 1j * KX * psi_hat
-    d_sigma = -J_sigma + tau * Lap * sigma_hat - 1j * KX * psi_hat
-    return np.stack([d_zeta, d_theta, d_sigma], axis=-1) * np.expand_dims(GridFilter, axis=-1)
-#
-# 4. INITIALIZATION (Tiling original noise pockets across the wide domain)
-#
-state = np.zeros((Nx, Nz, 3))
-# Two-layer binary distribution
-for j in range(Nz):
-    if z[j] > Lz / 2.0:
-        state[:, j, 1] = 0.5
-        state[:, j, 2] = 0.5
-    else:
-        state[:, j, 1] = -0.5
-        state[:, j, 2] = -0.5
-# Tiling your exact localized random bulge loop across the broader horizontal tank width
-np.random.seed(42)
-for i in range(Nx):
-    x_local = x[i] % (4.0 * np.pi)
-    interface_envelope = np.exp(-((z - Lz/2.0)/0.4)**2)
-    organic_bump = 0.04 * (np.sin(2.0 * x_local) + 0.3 * np.sin(5.0 * x_local) + 0.1 * np.random.randn())
-    state[i, :, 1] += organic_bump * interface_envelope
-    state[i, :, 2] += organic_bump * interface_envelope
-state_hat = np.fft.fft2(state, axes=(0, 1))
-#
-# 5. FAST PHYSICS PASS: PRE-ALLOCATE RAM MEMORY (No Drawing overhead)
-#
-print("Executing Step 1/2: Running high-speed mathematical calculation pass...")
-salinity_history = np.zeros((total_frames, Nx, Nz))
-t = 0.0
-dt = 0.0001
-for frame_idx in range(total_frames):
-    for _ in range(steps_per_frame):
-        _, u, w = compute_velocities(state_hat[:, :, 0])
-        max_vel = np.max(np.sqrt(u**2 + w**2))
-        if max_vel > 1e-5:
-            dt_cfl_x = (CFL_target * dx) / max_vel
-            dt_cfl_z = (CFL_target * dz) / max_vel
-            dt = np.min([0.00025, dt_cfl_x, dt_cfl_z])
-        else:
-            dt = 0.0001
-        t += dt
-        k1 = get_derivatives(state_hat)
-        k2 = get_derivatives(state_hat + 0.5 * dt * k1)
-        k3 = get_derivatives(state_hat + 0.5 * dt * k2)
-        k4 = get_derivatives(state_hat + dt * k3)
-        state_hat += (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-    real_space = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))
-    salinity_history[frame_idx, :, :] = real_space[:, :, 2]
-print(" -> Physics calculations complete. Matrix allocated.")
-#
-# 6. EXPORT PASS: DIRECT PIXEL IMAGE BINDING (High-Contrast Rendering)
-#
-print("\\nExecuting Step 2/2: Rendering uncompromised details straight to MP4...")
-fig = plt.figure(figsize=(12, 6.5), dpi=130) # High DPI canvas for crisp playback tracking
-ax = fig.add_axes([0.08, 0.10, 0.78, 0.78])
-cax = fig.add_axes([0.88, 0.10, 0.02, 0.78])
-# FIX: Changed interpolation to 'nearest' to ensure every single grid point
-# renders as a sharp pixel edge, eliminating the blurry gradient smudging completely.
-im = ax.imshow(salinity_history[0, :, :].T, extent=[0, Lx, 0, Lz], origin='lower', cmap='YlGnBu_r', vmin=-0.55, vmax=0.55, aspect='auto', interpolation='nearest')
-fig.colorbar(im, cax=cax, label='Salinity Value')
-ax.set_ylabel('Vertical Depth Axis (z)')
-ax.set_xlabel('Horizontal Tank Axis (x)')
-title_text = fig.text(0.5, 0.92, '', fontsize=13, fontweight='bold', ha='center')
-def update_frame(frame_idx):
-    im.set_data(salinity_history[frame_idx, :, :].T)
-    ax.set_title('Double-Diffusive Organic Salt Fingers Pack', fontsize=11, fontweight='bold')
-    title_text.set_text(f'10-Second High-Resolution Presentation\\nFrame: {frame_idx+1}/{total_frames} | Grid: 384x256 Uncompromised')
-    return im, title_text
-ani = animation.FuncAnimation(fig, update_frame, frames=range(total_frames), blit=True)
-output_filename = "salt_fingers_high_quality.mp4"
-ani.save(output_filename, writer='ffmpeg', fps=fps, bitrate=3200)
-plt.close()
-print(f"\\n[Success] Animation compiled smoothly! Crisp presentation video saved as: '{output_filename}'")
-`,
-        m34: `# Author: Waqas Rasul
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-#
-# 1. THE ORGANIC MUSHROOM PROFILE GEAR (Tuned to your Best Setup)
-#
-Nx = 128        # Horizontal resolution
-Nz = 256        # Vertical resolution (High enough to capture long vertical wakes)
-Lx =4.0*np.pi #Widened domain gives room for 3-4 separate plumes to stand out
-Lz=6.0*np.pi # Elongated height matching your reference slot structure
-total_frames = 160 # Frame capture length
-steps_per_frame = 12 # Time steps packed between animation frames
-CFL_target = 0.12 # Keep strict safety fractions to prevent grid distortion
-
-# YOUR EXACT HIGH-RAYLEIGH PHYSICAL METRICS (Drives the beautiful mushroom rolls)
-Pr = 7.0         # Prandtl number (Seawater)
-tau = 0.03       # Low Salt diffusion coefficient (yields crisp boundaries)
-Ra = 7000.0      # Powerful thermal driving force
-Rs = 5500.0      # Saline counterbalancing stabilization layer (Ra > Rs)
-
-#
-# 2. SPECTRAL VECTOR OPERATORS SETUP
-#
-dx = Lx / Nx
-dz=Lz/Nz
-x = np.linspace(0, Lx, Nx, endpoint=False)
-z = np.linspace(0, Lz, Nz, endpoint=False)
-X, Z = np.meshgrid(x, z, indexing='ij')
-kx = np.fft.fftfreq(Nx, d=dx) * (2.0 * np.pi)
-kz = np.fft.fftfreq(Nz, d=dz) * (2.0 * np.pi)
-KX, KZ = np.meshgrid(kx, kz, indexing='ij')
-Lap = -(KX**2 + KZ**2)
-InvLap = np.zeros_like(Lap)
-InvLap[Lap != 0] = 1.0 / Lap[Lap != 0]
-
-# Standard 2/3 de-aliasing mask to block high-frequency spectral grid noise
-kx_max = np.max(np.abs(kx))
-kz_max = np.max(np.abs(kz))
-DealiasMask = (np.abs(KX) < (2.0/3.0)*kx_max) * (np.abs(KZ) < (2.0/3.0)*kz_max)
-#
-# 3. KINEMATIC & DE-ALIASED ADVECTIVE ENGINE
-#
-def compute_velocities(zeta_hat):
-    psi_hat = zeta_hat * InvLap
-    u = np.real(np.fft.ifft2(-1j * KZ * psi_hat))
-    w = np.real(np.fft.ifft2(1j * KX * psi_hat))
-    return psi_hat, u, w
-
-def compute_jacobian(f, u, w):
-    f_hat = np.fft.fft2(f)
-    dfdx = np.real(np.fft.ifft2(1j * KX * f_hat))
-    dfdz = np.real(np.fft.ifft2(1j * KZ * f_hat))
-    return u * dfdx + w * dfdz
-
-def get_derivatives(state_hat):
-    zeta_hat = state_hat[:, :, 0]
-    theta_hat = state_hat[:, :, 1]
-    sigma_hat = state_hat[:, :, 2]
-    psi_hat, u, w = compute_velocities(zeta_hat)
-    zeta = np.real(np.fft.ifft2(zeta_hat))
-    theta = np.real(np.fft.ifft2(theta_hat))
-    sigma = np.real(np.fft.ifft2(sigma_hat))
-    J_zeta = np.fft.fft2(compute_jacobian(zeta, u, w))
-    J_theta = np.fft.fft2(compute_jacobian(theta, u, w))
-    J_sigma = np.fft.fft2(compute_jacobian(sigma, u, w))
-    # Non-linear evolution engine equations
-
-    d_zeta = -J_zeta + Pr * Lap * zeta_hat - Pr * Ra * 1j * KX * theta_hat + Pr * Rs * 1j * KX * sigma_hat
-    d_theta = -J_theta + Lap * theta_hat - 1j * KX * psi_hat
-    d_sigma = -J_sigma + tau * Lap * sigma_hat - 1j * KX * psi_hat
-    return np.stack([d_zeta, d_theta, d_sigma], axis=-1) * np.expand_dims(DealiasMask, axis=-1)
-#
-# 4. INITIALIZATION (Sharp Split Interface + Localized Cluster Bulges)
-#
-state = np.zeros((Nx, Nz, 3))
-# Your exact two-layer binary boundary setup (Creates raw buoyancy momentum)
-for j in range(Nz):
-    if z[j] > Lz / 2.0:
-        state[:, j, 1] = 0.5 # Warm top
-        state[:, j, 2] = 0.5 # Salty top
-    else:
-        state[:, j, 1] = -0.5 # Cold bottom
-        state[:, j, 2] = -0.5 # Fresh bottom
-# FIX: Drop localized random Gaussian "pockets" at separated locations along the interface.
-# This prevents uniform geometric alignment and allows real organic plumes to sprout.
-np.random.seed(42)
-mid_j = Nz // 2
-for i in range(Nx):
-    # Seeding broad fluid indentations rather than sharp grid waves
-    interface_envelope = np.exp(-((z - Lz/2.0)/0.4)**2)
-    organic_bump = 0.04 * (np.sin(2.0 * x[i]) + 0.3 * np.sin(5.0 * x[i]) + 0.1 * np.random.randn())
-    state[i, :, 1] += organic_bump * interface_envelope
-    state[i, :, 2] += organic_bump * interface_envelope
-state_hat = np.fft.fft2(state, axes=(0, 1))
-#
-# 5. FIXED FIGURE RECTANGULAR CANVAS VIEWPORT
-#
-# Exact coordinate locking [left, bottom, width, height] prevents layout distortion
-fig = plt.figure(figsize=(11, 7.5), dpi=110)
-ax1 = fig.add_axes([0.08, 0.10, 0.38, 0.78])
-cax1 = fig.add_axes([0.47, 0.10, 0.02, 0.78])
-ax2 = fig.add_axes([0.55, 0.10, 0.38, 0.78])
-cax2 = fig.add_axes([0.94, 0.10, 0.02, 0.78])
-
-# Exact color ranges from your reference to ensure absolute frame contrast limits
-color_levels = np.linspace(-0.55, 0.55, 120)
-t = 0.0
-dt = 0.0001 # Safe explicit start
-
-# Draw initial frames
-real_space_init = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))
-im1 = ax1.contourf(X, Z, real_space_init[:, :, 1], levels=color_levels, cmap='coolwarm', extend='both')
-im2 = ax2.contourf(X, Z, real_space_init[:, :, 2], levels=color_levels, cmap='YlGnBu_r', extend='both')
-fig.colorbar(im1, cax=cax1, label='Temperature Value')
-fig.colorbar(im2, cax=cax2, label='Salinity Value')
-ax1.set_ylabel('Vertical Depth Axis (z)')
-ax1.set_xlabel('Horizontal Axis (x)')
-ax2.set_xlabel('Horizontal Axis (x)')
-
-title_text = fig.text(0.5, 0.93, '', fontsize=13, fontweight='bold', ha='center')
-
-#
-# 6. HIGH-PRECISION RUNTIME ANIMATION ENGINE
-#
-def update_frame(frame_idx):
-    global state_hat, t, dt
-    # Process multiple adaptive integration loops to keep velocity curves stable
-    for _ in range(steps_per_frame):
-        _, u, w = compute_velocities(state_hat[:, :, 0])
-        max_vel = np.max(np.sqrt(u**2 + w**2))
-        if max_vel > 1e-5:
-            dt_cfl_x = (CFL_target * dx) / max_vel
-            dt_cfl_z = (CFL_target * dz) / max_vel
-            dt = np.min([0.0003, dt_cfl_x, dt_cfl_z])
-        else:
-            dt = 0.0001
-        t += dt
-        k1 = get_derivatives(state_hat)
-        k2 = get_derivatives(state_hat + 0.5 * dt * k1)
-        k3 = get_derivatives(state_hat + 0.5 * dt * k2)
-        k4 = get_derivatives(state_hat + dt * k3)
-        state_hat += (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-    real_space = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))
-    # Overwrite data rapidly without sliding, resetting, or jumping axes scales
-    ax1.clear()
-    ax2.clear()
-    ax1.contourf(X, Z, real_space[:, :, 1], levels=color_levels, cmap='coolwarm', extend='both')
-    ax2.contourf(X, Z, real_space[:, :, 2], levels=color_levels, cmap='YlGnBu_r', extend='both')
-    ax1.set_title('Evolving Temperature Profile', fontsize=11, fontweight='bold')
-    ax2.set_title('Organic Salt Fingers Pack', fontsize=11, fontweight='bold')
-    ax1.set_ylabel('Vertical Depth Axis (z)')
-    ax1.set_xlabel('Horizontal Axis (x)')
-    ax2.set_xlabel('Horizontal Axis (x)')
-    title_text.set_text(f'Double-Diffusive Plume Pack Evolution (Mushroom Aesthetic)\\nFrame: {frame_idx}/{total_frames} | Simulated Time: {t:.4f}')
-    return ax1, ax2, title_text
-print("Compiling organic plumal salt finger video file...")
-ani = animation.FuncAnimation(fig, update_frame, frames=range(1, total_frames + 1), blit=False)
-output_filename = "salt_fingers_organic_plumes.mp4"
-ani.save(output_filename, writer='ffmpeg', fps=24, bitrate=2600)
-
-plt.close()
-
-print(f"\\n[Success] Animation compiled smoothly! Fixed video file exported as: '{output_filename}'")
-`,
-        m36: `# Author: Waqas Rasul
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-import os
-
-print("=== DEPLOYING ACCELERATED SALT FINGER SOLVER (V5) ===")
-
-#1. PHYSICAL COEFFICIENTS & EXTENDED MESH GRIDS
-Nx, Nz = 1280, 1024
-Lx, Lz = 20.0 * np.pi, 10.0 * np.pi # 2:1 Cinematic Wide Domain
-CFL_target = 0.20
-Pr, tau = 7.0, 0.01
-Ra, Rs = 120000.0, 240000.0      # Boosted driving buoyancy for rapid plume descent
-dx, dz = Lx / Nx, Lz / Nz
-
-x = np.linspace(0, Lx, Nx, endpoint=False)
-z = np.linspace(0, Lz, Nz, endpoint=False)
-X, Z = np.meshgrid(x, z, indexing='ij')
-kx = np.fft.fftfreq(Nx, d=dx) * (2.0 * np.pi)
-kz = np.fft.fftfreq(Nz, d=dz) * (2.0 * np.pi)
-KX, KZ = np.meshgrid(kx, kz, indexing='ij')
-Lap = -(KX**2 + KZ**2)
-InvLap = np.zeros_like(Lap)
-InvLap[Lap != 0] = 1.0 / Lap[Lap != 0]
-kx_max, kz_max = np.max(np.abs(kx)), np.max(np.abs(kz))
-DealiasMask = (np.abs(KX) < (2.0/3.0) * kx_max) & (np.abs(KZ) < (2.0/3.0) * kz_max)
-# 2. ADVECTION & SPECTRAL SOLVERS
-def compute_velocities(zeta_hat):
-    psi_hat = zeta_hat * InvLap
-    u = np.real(np.fft.ifft2(-1j * KZ * psi_hat))
-    w = np.real(np.fft.ifft2(1j * KX * psi_hat))
-    return psi_hat, u, w
-def compute_jacobian(f, u, w):
-    f_hat = np.fft.fft2(f)
-    dfdx = np.real(np.fft.ifft2(1j * KX * f_hat))
-    dfdz = np.real(np.fft.ifft2(1j * KZ * f_hat))
-    return u * dfdx + w * dfdz
-def get_derivatives(state_hat):
-    zeta_hat = state_hat[:, :, 0]
-    theta_hat = state_hat[:, :, 1]
-    sigma_hat = state_hat[:, :, 2]
-    psi_hat, u, w = compute_velocities(zeta_hat)
-    zeta = np.real(np.fft.ifft2(zeta_hat))
-    theta = np.real(np.fft.ifft2(theta_hat))
-    sigma = np.real(np.fft.ifft2(sigma_hat))
-    J_zeta = np.fft.fft2(compute_jacobian(zeta, u, w))
-    J_theta = np.fft.fft2(compute_jacobian(theta, u, w))
-    J_sigma = np.fft.fft2(compute_jacobian(sigma, u, w))
-    d_zeta = -J_zeta + Pr * Lap * zeta_hat + Pr * Ra * 1j * KX * theta_hat + Pr * Rs * 1j * KX * sigma_hat
-    d_theta = -J_theta + Lap * theta_hat + 1j * KX * psi_hat
-    d_sigma = -J_sigma + tau * Lap * sigma_hat + 1j * KX * psi_hat
-    return np.stack([d_zeta, d_theta, d_sigma], axis=-1) * np.expand_dims(DealiasMask, axis=-1)
-
-# 3. SHARP INTERFACE & ENHANCED FINGER SEEDING
-state = np.zeros((Nx, Nz, 3))
-for j in range(Nz):
-    state[:, j, 1] = -0.5 * np.tanh((z[j] - Lz / 2.0) / 0.05) # Sharper temperature interface
-    state[:, j, 2] =  0.5 * np.tanh((z[j] - Lz / 2.0) / 0.05) # Sharper salinity interface
-np.random.seed(42)
-noise = np.zeros((Nx, Nz))
-for mode in range(20, 80, 2):
-    noise += 0.008 * np.sin(mode * X * (2.0 * np.pi / Lx)) * np.cos(mode * Z * (2.0 * np.pi / Lz))
-noise += 0.02 * np.random.randn(Nx, Nz)  # Stronger initial perturbation seed
-interface_zone = (Z > (Lz / 2.0 - 0.6)) & (Z < (Lz / 2.0 + 0.6))
-state[:, :, 1] += np.where(interface_zone, noise, 0.0)
-state[:, :, 2] += np.where(interface_zone, noise, 0.0)
-state_hat = np.fft.fft2(state, axes=(0, 1))
-
-# 4. CINEMATIC DISPLAY MAPPING
-plt.style.use('dark_background')
-fig, ax = plt.subplots(figsize=(12, 6), dpi=100)
-fig.patch.set_facecolor('#020203')
-ax.set_facecolor('#020203')
-
-initial_salinity = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))[:, :, 2]
-vmin, vmax = np.min(initial_salinity), np.max(initial_salinity)
-
-im = ax.imshow(initial_salinity.T, cmap='inferno', origin='lower',
-               extent=[0, Lx, 0, Lz], aspect='equal', vmin=vmin, vmax=vmax)
-ax.axis('off')
-plt.tight_layout()
-
-os.makedirs('generated_media', exist_ok=True)
-output_path = "generated_media/crisp_salt_fingers_v5.mp4"
-
-# 5. ACCELERATED STREAM PIPELINE (More substeps per frame)
-writer = animation.FFMpegWriter(fps=30, codec='libx264', extra_args=['-pix_fmt', 'yuv420p'], bitrate=8000)
-video_frames = 250
-
-print("Baking accelerated cascading salt fingers directly to disk...")
-with writer.saving(fig, output_path, dpi=100):
-    for frame in range(video_frames):
-        if frame % 15 == 0:
-            print(f" -> Rendering Frame Loop: {frame} / {video_frames}")
-
-        for _ in range(35):  # Increased substeps per frame so plumes rapidly grow and cascade
-            _, u, w = compute_velocities(state_hat[:, :, 0])
-            max_vel = np.max(np.sqrt(u**2 + w**2))
-            dt = np.min([0.0003, (CFL_target * dx) / (max_vel + 1e-6), (CFL_target * dz) / (max_vel + 1e-6)]) if max_vel > 1e-6 else 0.0002
-
-            k1 = get_derivatives(state_hat)
-            k2 = get_derivatives(state_hat + 0.5 * dt * k1)
-            k3 = get_derivatives(state_hat + 0.5 * dt * k2)
-            k4 = get_derivatives(state_hat + dt * k3)
-
-            state_hat += (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-
-        salinity_field = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))[:, :, 2]
-        im.set_array(salinity_field.T)
-        im.set_clim(vmin=np.percentile(salinity_field, 1.0), vmax=np.percentile(salinity_field, 99.0))
-        writer.grab_frame()
-plt.close()
-print(f"[SUCCESS] Accelerated salt finger simulation complete: {output_path}")
 `,
         m15: `# ==============================================================================
 # WAVE ATTRACTOR SIMULATION ENGINE: PIXEL-LOCKED CHRONO REVEAL (FIGURE 11)
@@ -3876,7 +2758,18 @@ ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, bli
 print("Compiling frames into a professional monochrome video file...")
 ani.save('wave_attractor_professional.mp4', writer='ffmpeg', fps=24, dpi=200)
 print("Video file saved successfully as wave_attractor_professional.mp4!")
-`,
+
+
+
+# ==========================================================================
+# RIGHT CHARACTERISTIC MAP (second button in the web module)
+# Identical to the script above except for the launch direction: replace
+#     dx, dz = -1.0, -1.0
+# with
+#     dx, dz = 1.0, -1.0
+# The web module traces both families live with the same reflection rules, and
+# its 'Both families' view overlays the two limit cycles.
+# ==========================================================================`,
         m13: `import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
@@ -4007,151 +2900,234 @@ writer = animation.FFMpegWriter(fps=24, metadata=dict(artist='Shor Verification 
 anim.save(output_filename, writer=writer)
 print("Video generation successfully completed.")
 `,
-        m10: `# Salt-finger frames for the website (Module 10): the v1 organic-plume solver, then colour export.
-# Author: Waqas Rasul
+        m10: `#!/usr/bin/env python3
+"""
+2D salt-finger (double-diffusive) convection: GPU-adaptive pseudo-spectral solver.
+
+What this script does
+---------------------
+* Solves the 2-D vorticity-temperature-salinity (Boussinesq) equations on a doubly periodic box [0,1]^2
+  with an integrating-factor Heun (RK2) time stepper and 2/3 de-aliasing.
+* Warm, salty water sits ABOVE cold, fresh water (salt-finger configuration). The interface is at y = 0.5.
+* The solver evolves the *departures* T' = T - T0(y) and S' = S - S0(y) from the smooth base profile.
+  This keeps every spectral field smooth and periodic (the full T and S jump across the periodic wrap
+  and would otherwise ring through the whole domain via the Gibbs phenomenon).
+* Top and bottom sponge layers relax the departures to zero, so the bulk layers stay quiescent.
+* Runs on CuPy (GPU) when available, otherwise on NumPy (CPU) so the same file can be checked anywhere:
+      python3 run_test.py --cpu --tier T4 --grid 256 --frames 60
+
+Outputs (in --out-dir, default assets/):  salt_finger_<TIER>.mp4  and  simulation_meta_<TIER>.json
+Frames are streamed straight into ffmpeg (no raw frames are written to disk).
+"""
+import argparse
+import json
+import os
+import subprocess
+import time
+
 import numpy as np
 import matplotlib
-matplotlib.use('Agg')
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-#
-#1. PHYSICAL & GEOMETRIC PARAMETERS (Uncompromised High-Fidelity Setup)
-#
-Nx = 384        # Full horizontal resolution preserves crisp micro-scale walls
-Nz = 256        # Full vertical resolution ensures sharp plume cap structures
-Lx =12.0*np.pi # Wide tank accommodates your massive finger pack
-Lz=6.0*np.pi # Vertical depth slot matching your exact proportions
-fps = 24        # Standard smooth video frame rate
-video_length_secs = 10
-total_frames = fps * video_length_secs # Exactly 240 frames for a 10-second run
-steps_per_frame = 12 # Full temporal steps captured between prints for rolling motion
-CFL_target =0.12 # Strict high-precision stability constraint
 
-# YOUR EXACT PROVEN PHYSICAL CONSTANTS
-Pr=7.0         # Prandtl number (seawater)
-tau = 0.03       # Low Salt diffusion coefficient (yields sharp boundaries)
-Ra = 7000.0      # Powerful thermal driving force
-Rs = 5500.0      # Saline counterbalancing stabilization layer (Ra > Rs)
+try:
+    import cupy as cp
+    HAVE_CUPY = True
+except Exception:                                            # CPU fallback
+    cp = None
+    HAVE_CUPY = False
 
-#
-# 2. SPECTRAL OPERATORS SETUP
-#
-dx = Lx / Nx
-dz=Lz/Nz
-x = np.linspace(0, Lx, Nx, endpoint=False)
-z = np.linspace(0, Lz, Nz, endpoint=False)
-X, Z = np.meshgrid(x, z, indexing='ij')
-kx = np.fft.fftfreq(Nx, d=dx) * (2.0 * np.pi)
-kz = np.fft.fftfreq(Nz, d=dz) * (2.0 * np.pi)
-KX, KZ = np.meshgrid(kx, kz, indexing='ij')
-Lap = -(KX**2 + KZ**2)
-InvLap = np.zeros_like(Lap)
-InvLap[Lap != 0] = 1.0 / Lap[Lap != 0]
-# Standard 2/3 de-aliasing mask to block high-frequency spectral grid noise
-kx_max = np.max(np.abs(kx))
-kz_max = np.max(np.abs(kz))
-DealiasMask = (np.abs(KX) < (2.0/3.0)*kx_max) * (np.abs(KZ) < (2.0/3.0)*kz_max)
+# Per-tier settings. nu, kappa_T, kappa_S and dt are chosen so that the finger width is resolved by
+# roughly 6-10 grid points on every tier (the finger scale is set by nu and the two diffusivities).
+# tau = kappa_S / kappa_T (diffusivity ratio), Pr = nu / kappa_T.
+GPU_TIERS = {
+    "T4":   {"n": 512,  "frames": 180, "dtype": "float32", "nu": 1.2e-4, "kappa_T": 1.2e-4, "tau": 0.1, "t_end": 8.0},
+    "L4":   {"n": 1024, "frames": 300, "dtype": "float32", "nu": 6.0e-5, "kappa_T": 6.0e-5, "tau": 0.1, "t_end": 8.0},
+    "G4":   {"n": 1536, "frames": 360, "dtype": "float32", "nu": 3.5e-5, "kappa_T": 3.5e-5, "tau": 0.1, "t_end": 8.0},
+    "A100": {"n": 2048, "frames": 450, "dtype": "float64", "nu": 2.5e-5, "kappa_T": 2.5e-5, "tau": 0.1, "t_end": 8.0},
+}
 
-# High-Order Hyperviscosity filter to maintain stability over deep mixing passes
-K_norm = np.sqrt((KX/kx_max)**2 + (KZ/kz_max)**2)
-GridFilter = np.exp(-22.0 * (K_norm)**8) * DealiasMask
-#
-# 3. KINEMATIC & DE-ALIASED ADVECTIVE ENGINE
-#
-def compute_velocities(zeta_hat):
-    psi_hat = zeta_hat * InvLap
-    u = np.real(np.fft.ifft2(-1j * KZ * psi_hat))
-    w = np.real(np.fft.ifft2(1j * KX * psi_hat))
-    return psi_hat, u, w
 
-def compute_jacobian(f, u, w):
-    f_hat = np.fft.fft2(f)
-    dfdx = np.real(np.fft.ifft2(1j * KX * f_hat))
-    dfdz = np.real(np.fft.ifft2(1j * KZ * f_hat))
-    return u * dfdx + w * dfdz
+def detect_gpu_tier():
+    """Identify the Colab GPU by name first, then by memory (the name of a new GPU may not contain 'G4')."""
+    props = cp.cuda.runtime.getDeviceProperties(0)
+    raw = props["name"].decode("utf-8") if isinstance(props["name"], bytes) else str(props["name"])
+    up, mem_gb = raw.upper(), props["totalGlobalMem"] / 2**30
+    if "A100" in up or "H100" in up:
+        return "A100", raw
+    if "L4" in up.split() or " L4" in up or up.endswith("L4"):
+        return "L4", raw
+    if "T4" in up:
+        return "T4", raw
+    if any(s in up for s in ("RTX PRO", "BLACKWELL", "G4", "6000")):
+        return "G4", raw
+    return ("A100" if mem_gb > 60 else "G4" if mem_gb > 30 else "L4" if mem_gb > 18 else "T4"), raw
 
-def get_derivatives(state_hat):
-    zeta_hat = state_hat[:, :, 0]
-    theta_hat = state_hat[:, :, 1]
-    sigma_hat = state_hat[:, :, 2]
-    psi_hat, u, w = compute_velocities(zeta_hat)
-    zeta = np.real(np.fft.ifft2(zeta_hat))
-    theta = np.real(np.fft.ifft2(theta_hat))
-    sigma = np.real(np.fft.ifft2(sigma_hat))
-    J_zeta = np.fft.fft2(compute_jacobian(zeta, u, w))
-    J_theta = np.fft.fft2(compute_jacobian(theta, u, w))
-    J_sigma = np.fft.fft2(compute_jacobian(sigma, u, w))
 
-    # Non-linear coupled evolution engine equations matching your best setup
-    d_zeta = -J_zeta + Pr * Lap * zeta_hat - Pr * Ra * 1j * KX * theta_hat + Pr * Rs * 1j * KX * sigma_hat
-    d_theta = -J_theta + Lap * theta_hat - 1j * KX * psi_hat
-    d_sigma = -J_sigma + tau * Lap * sigma_hat - 1j * KX * psi_hat
-    return np.stack([d_zeta, d_theta, d_sigma], axis=-1) * np.expand_dims(GridFilter, axis=-1)
-#
-# 4. INITIALIZATION (Tiling original noise pockets across the wide domain)
-#
-state = np.zeros((Nx, Nz, 3))
-# Two-layer binary distribution
-for j in range(Nz):
-    if z[j] > Lz / 2.0:
-        state[:, j, 1] = 0.5
-        state[:, j, 2] = 0.5
-    else:
-        state[:, j, 1] = -0.5
-        state[:, j, 2] = -0.5
-# Tiling your exact localized random bulge loop across the broader horizontal tank width
-np.random.seed(42)
-for i in range(Nx):
-    x_local = x[i] % (4.0 * np.pi)
-    interface_envelope = np.exp(-((z - Lz/2.0)/0.4)**2)
-    organic_bump = 0.04 * (np.sin(2.0 * x_local) + 0.3 * np.sin(5.0 * x_local) + 0.1 * np.random.randn())
-    state[i, :, 1] += organic_bump * interface_envelope
-    state[i, :, 2] += organic_bump * interface_envelope
-state_hat = np.fft.fft2(state, axes=(0, 1))
-#
-# 5. FAST PHYSICS PASS: PRE-ALLOCATE RAM MEMORY (No Drawing overhead)
-#
-print("Executing Step 1/2: Running high-speed mathematical calculation pass...")
-salinity_history = np.zeros((total_frames, Nx, Nz))
-t = 0.0
-dt = 0.0001
-for frame_idx in range(total_frames):
-    for _ in range(steps_per_frame):
-        _, u, w = compute_velocities(state_hat[:, :, 0])
-        max_vel = np.max(np.sqrt(u**2 + w**2))
-        if max_vel > 1e-5:
-            dt_cfl_x = (CFL_target * dx) / max_vel
-            dt_cfl_z = (CFL_target * dz) / max_vel
-            dt = np.min([0.00025, dt_cfl_x, dt_cfl_z])
-        else:
-            dt = 0.0001
-        t += dt
-        k1 = get_derivatives(state_hat)
-        k2 = get_derivatives(state_hat + 0.5 * dt * k1)
-        k3 = get_derivatives(state_hat + 0.5 * dt * k2)
-        k4 = get_derivatives(state_hat + dt * k3)
-        state_hat += (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-    real_space = np.real(np.fft.ifft2(state_hat, axes=(0, 1)))
-    salinity_history[frame_idx, :, :] = real_space[:, :, 2]
-print(" -> Physics calculations complete. Matrix allocated.")
-#
-# 6. EXPORT PASS: DIRECT PIXEL IMAGE BINDING (High-Contrast Rendering)
-#
-import numpy as np
-np.save('m10_hist.npy', salinity_history[::3].astype(np.float32))
-print('saved')
+def main():
+    ap = argparse.ArgumentParser(description="GPU-adaptive 2D double-diffusive salt-finger simulation")
+    ap.add_argument("--tier", choices=["AUTO", "T4", "L4", "G4", "A100"], default="AUTO")
+    ap.add_argument("--frames", type=int, default=None, help="override the frame count")
+    ap.add_argument("--grid", type=int, default=None, help="override the grid size (n x n)")
+    ap.add_argument("--cpu", action="store_true", help="force NumPy on the CPU")
+    ap.add_argument("--out-dir", default="assets")
+    ap.add_argument("--t-end", type=float, default=None, help="override the simulated end time")
+    ap.add_argument("--png-dir", default=None, help="also save every frame as PNG here (used to build the website frames)")
+    args = ap.parse_args()
 
-# ---- Render the saved history as colour frames for the website (coolwarm, z up) ----
-import os
-from matplotlib import colormaps
-from PIL import Image
-H = np.load('m10_hist.npy')
-lut = (colormaps['coolwarm'](np.linspace(0, 1, 256))[:, :3] * 255).astype(np.uint8)
-os.makedirs('frames', exist_ok=True)
-for i in range(H.shape[0]):
-    a = np.clip((H[i].T + 0.55) / 1.1, 0, 1)
-    Image.fromarray(lut[(a * 255).astype(np.uint8)][::-1]).resize((1152, 768), Image.BICUBIC).save(f'frames/f{i:02d}.jpg', quality=88)
-print('frames written (the website uses the first 57, before the grid-scale noise stage)')
+    use_gpu = HAVE_CUPY and not args.cpu
+    xp = cp if use_gpu else np
+    gpu_name = "CPU (NumPy)"
+    detected = "T4"
+    if use_gpu:
+        detected, gpu_name = detect_gpu_tier()
+    tier = detected if args.tier == "AUTO" else args.tier
+    cfg = dict(GPU_TIERS[tier])
+    if args.frames:
+        cfg["frames"] = args.frames
+    if args.t_end:
+        cfg["t_end"] = args.t_end
+    if args.grid:                       # keep the physics comparable on a coarser/finer grid
+        s = args.grid / cfg["n"]
+        cfg["n"] = args.grid
+        cfg["nu"] /= s ** 1.5; cfg["kappa_T"] /= s ** 1.5
+    n = cfg["n"]
+    dtype = xp.float64 if cfg["dtype"] == "float64" else xp.float32
+    D = lambda v: dtype(v)
+
+    nu, kT = D(cfg["nu"]), D(cfg["kappa_T"])
+    kS = D(cfg["kappa_T"] * cfg["tau"])
+    g_alpha, g_beta = D(1.4), D(1.0)    # buoyancy weights of T (stabilising) and S (destabilising)
+
+    os.makedirs(args.out_dir, exist_ok=True)
+    if args.png_dir:
+        os.makedirs(args.png_dir, exist_ok=True)
+
+    x = xp.linspace(0.0, 1.0, n, endpoint=False, dtype=dtype)
+    X, Y = xp.meshgrid(x, x, indexing="xy")             # arrays are [y, x]
+    dy = 1.0 / n
+
+    k1d = (2.0 * np.pi * xp.fft.fftfreq(n, d=1.0 / n)).astype(dtype)
+    KX, KY = xp.meshgrid(k1d, k1d, indexing="xy")
+    K2 = KX ** 2 + KY ** 2
+    inv_K2 = xp.where(K2 > 0, 1.0 / xp.where(K2 > 0, K2, 1.0), 0.0).astype(dtype)
+    kcut = (np.pi * n) * (2.0 / 3.0)
+    dealias = ((xp.abs(KX) < kcut) & (xp.abs(KY) < kcut)).astype(dtype)
+
+    # ---- smooth base profiles T0(y), S0(y): warm/salty above y = 0.5, cold/fresh below ----
+    w = D(max(0.004, 4.0 * dy))                          # interface thickness, resolved by >= 4 grid points
+    def base(Yv):
+        return D(0.5) * (D(1.0) + xp.tanh((Yv - D(0.5)) / w))
+    B = base(Y)
+    dB = (D(0.5) / w) / xp.cosh((Y - D(0.5)) / w) ** 2                 # dT0/dy
+    d2B = -(D(1.0) / w) * dB * xp.tanh((Y - D(0.5)) / w)               # d2T0/dy2
+
+    # ---- initial departures: multi-mode noise confined to the interface ----
+    rng = np.random.default_rng(42)
+    env = xp.exp(-((Y - D(0.5)) / D(2.5 * float(w))) ** 2)
+    pert = xp.zeros_like(X)
+    for m in range(max(8, n // 24), max(24, n // 7)):
+        pert = pert + D(rng.uniform(0.5, 1.0)) * xp.sin(D(2.0 * np.pi * m) * X + D(rng.uniform(0, 2 * np.pi)))
+    pert = D(0.02) * pert / xp.max(xp.abs(pert)) * env
+    Tp = pert.astype(dtype)
+    Sp = (D(1.15) * pert).astype(dtype)
+
+    # ---- sponge: relaxes departures to zero near y = 0 and y = 1 (these are the far, quiescent layers) ----
+    sp_w = D(0.06)
+    sponge = (D(30.0) * (xp.exp(-(Y / sp_w) ** 2) + xp.exp(-((D(1.0) - Y) / sp_w) ** 2))).astype(dtype)
+
+    # integrating factors (exact diffusion) are rebuilt whenever the adaptive time step changes
+    def factors(dt_):
+        return xp.exp(-nu * K2 * dt_), xp.exp(-kT * K2 * dt_), xp.exp(-kS * K2 * dt_)
+    N_buoy = float(np.sqrt(1.4 * float(dB.max())))      # peak buoyancy frequency of the interface
+    kfrac = xp.sqrt(K2) / (np.pi * n * np.sqrt(2.0))
+    filt = xp.exp(-36.0 * kfrac ** 18).astype(dtype)
+
+    ifft = lambda a: xp.fft.ifft2(a).real
+    fft = xp.fft.fft2
+
+    def rhs(oh, Th, Sh):
+        ps = oh * inv_K2
+        u, v = ifft(1j * KY * ps), ifft(-1j * KX * ps)
+        om = ifft(oh)
+        T_, S_ = ifft(Th), ifft(Sh)
+        buoy = g_alpha * ifft(1j * KX * Th) - g_beta * ifft(1j * KX * Sh)       # d/dx of (g a T' - g b S')
+        r_om = -(u * ifft(1j * KX * oh) + v * ifft(1j * KY * oh)) + buoy - sponge * om
+        r_T = -(u * ifft(1j * KX * Th) + v * ifft(1j * KY * Th)) - v * dB + kT * d2B - sponge * T_
+        r_S = -(u * ifft(1j * KX * Sh) + v * ifft(1j * KY * Sh)) - v * dB + kS * d2B - sponge * S_
+        return fft(r_om) * dealias, fft(r_T) * dealias, fft(r_S) * dealias
+
+    oh = fft(xp.zeros_like(X)); Th = fft(Tp) * dealias; Sh = fft(Sp) * dealias
+
+    import matplotlib.cm  # noqa: F401
+    cmap = matplotlib.colormaps["RdYlBu_r"]
+    out = min(1080, n)
+    stride = max(1, n // out)
+    mp4 = os.path.join(args.out_dir, f"salt_finger_{tier}.mp4")
+    meta_path = os.path.join(args.out_dir, f"simulation_meta_{tier}.json")
+    size = len(range(0, n, stride))
+    ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{size}x{size}",
+                           "-r", "30", "-i", "-", "-c:v", "libx264", "-preset", "medium", "-crf", "17",
+                           "-pix_fmt", "yuv420p", "-movflags", "+faststart", mp4], stdin=subprocess.PIPE)
+
+    print(f"=== SALT FINGERS | TIER={tier} ({gpu_name}) | GRID={n}x{n} | {cfg['dtype']} | FRAMES={cfg['frames']} ===", flush=True)
+    keep = {"S": [], "T": [], "W": []}
+    t_frame = cfg["t_end"] / max(1, cfg["frames"] - 1)       # simulated time between frames
+    t_sim, steps, t0 = 0.0, 0, time.time()
+    for fi in range(1, cfg["frames"] + 1):
+        f0 = time.time()
+        if fi > 1:
+            # adaptive step: advective CFL (0.4) and buoyancy-frequency limit; the sim time per frame is fixed
+            ps = oh * inv_K2
+            vm = max(float(xp.max(xp.abs(ifft(KY * 1j * ps)))), float(xp.max(xp.abs(ifft(-1j * KX * ps)))), 1e-6)
+            dt_max = min(0.4 * dy / vm, 0.5 / N_buoy, 0.02)
+            nsub = int(np.ceil(t_frame / dt_max))
+            dt = D(t_frame / nsub)
+            eN, eT, eS = factors(dt)
+            for _ in range(nsub):
+                k1o, k1T, k1S = rhs(oh, Th, Sh)
+                o1, T1, S1 = (oh + dt * k1o) * eN, (Th + dt * k1T) * eT, (Sh + dt * k1S) * eS
+                k2o, k2T, k2S = rhs(o1, T1, S1)
+                h = D(0.5) * dt
+                oh = (oh * eN + h * (k1o * eN + k2o)) * filt
+                Th = (Th * eT + h * (k1T * eT + k2T)) * filt
+                Sh = (Sh * eS + h * (k1S * eS + k2S)) * filt
+                t_sim += float(dt); steps += 1
+        # display the TOTAL salinity S0 + S' (so the interface and the plumes are both visible)
+        Sfull = xp.clip(B + ifft(Sh), 0.0, 1.0)[::stride, ::stride]
+        a = Sfull.get() if use_gpu else Sfull
+        a = a[::-1, :]                                                 # y up
+        rgb = (cmap(a)[:, :, :3] * 255).astype(np.uint8)
+        ff.stdin.write(np.ascontiguousarray(rgb).tobytes())
+        if args.png_dir:                       # keep S, T and vorticity so every view comes from the same run
+            g = (lambda z: z.get()) if use_gpu else (lambda z: z)
+            keep["S"].append(a.astype(np.float32))
+            keep["T"].append(g(xp.clip(B + ifft(Th), 0.0, 1.0))[::stride, ::stride][::-1, :].astype(np.float32))
+            keep["W"].append(g(ifft(oh))[::stride, ::stride][::-1, :].astype(np.float32))
+        if fi == 1 or fi % 10 == 0 or fi == cfg["frames"]:
+            ps = oh * inv_K2
+            vmax = float(xp.max(xp.abs(ifft(-1j * KX * ps))))
+            print(f"[PROGRESS] [{tier}] frame {fi}/{cfg['frames']}  {time.time() - f0:.2f}s  steps={steps} t={t_sim:.4f}  max|v|={vmax:.3e}", flush=True)
+    ff.stdin.close(); ff.wait()
+
+    if args.png_dir:
+        from PIL import Image
+        wmax = float(np.percentile(np.abs(np.stack(keep["W"][-20:])), 99.7))
+        maps = {"S": ("RdYlBu_r", 0.0, 1.0), "T": ("RdYlBu_r", 0.0, 1.0), "W": ("RdBu_r", -wmax, wmax)}
+        for fld, (cm_name, lo, hi) in maps.items():
+            cm_ = matplotlib.colormaps[cm_name]
+            for i, arr in enumerate(keep[fld]):
+                img = (cm_(np.clip((arr - lo) / (hi - lo), 0, 1))[:, :, :3] * 255).astype(np.uint8)
+                Image.fromarray(img).save(os.path.join(args.png_dir, f"{fld}_{i + 1:04d}.png"))
+    elapsed = time.time() - t0
+    meta = {"tier": tier, "gpu_name": gpu_name, "grid": [n, n], "precision": cfg["dtype"], "frames": cfg["frames"], "fps": 30, "t_end": cfg["t_end"],
+            "sim_time": round(t_sim, 6), "total_steps": steps, "wall_seconds": round(elapsed, 2),
+            "nu": cfg["nu"], "kappa_T": cfg["kappa_T"], "kappa_S": float(kS), "tau": cfg["tau"], "colormap": "RdYlBu_r (total salinity)"}
+    with open(meta_path, "w") as f:
+        json.dump(meta, f, indent=2)
+    print(f"[SUCCESS] Wrote {mp4} and {meta_path} in {elapsed:.1f}s", flush=True)
+
+
+if __name__ == "__main__":
+    main()
 `,
         m11: `import sys, json
 try:
@@ -5475,9 +4451,13 @@ def update(frame):
 total_frames = int(15.0 / 0.045) + int(t_fall / 0.045)
 ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
 plt.show()
-`,
 
-        m08: `import numpy as np
+
+
+# ==========================================================================
+# Scenarios 1-4 as one unified matrix (the script behind the scenario buttons): wave_3d_scenario_matrix.py
+# ==========================================================================
+import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 from mpl_toolkits.mplot3d import Axes3D
@@ -5635,6 +4615,548 @@ def update(frame):
 total_frames = int(15.0 / 0.045)
 ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
 plt.show()
+
+
+
+# ==========================================================================
+# 2x4 scenario matrix script (scenarios 1-4 side by side): wave_3d_matrix_2x4.py
+# ==========================================================================
+# Author: Waqas Rasul
+# 2x4 3D wave interaction and dispersions: four scenarios side by side (3D surface + 1D profile)
+import numpy as np
+
+import matplotlib.pyplot as plt
+
+import matplotlib.animation as animation
+from mpl_toolkits.mplot3d import Axes3D
+# ==============================================================================
+
+# 1. Unified Physics & Spatial Parameters
+# ==============================================================================
+
+g = 9.81         # Acceleration due to gravity (m/s**2)
+
+N_modes=200 # Spectral components
+x_max, y_max = 40.0, 40.0
+
+Nx, Ny = 130,130 # Unified grid resolution
+sigma = 1.0       # Splash width
+
+A0 = 1.7        # Base amplitude
+
+x_offset = 8.0 # Spatial separation from origin
+
+damping =0.14 #Smooth energy decay friction
+
+# Shared Spatial Coordinate Mesh Matrix
+x = np.linspace(-x_max, x_max, Nx)
+
+y = np.linspace(-y_max, y_max, Ny)
+
+X, Y = np.meshgrid(x, y)
+
+# Radius matrices for wave center profiles
+R_center = np.sqrt(X**2 + Y**2)
+
+R1 = np.sqrt((X + x_offset)**2 + Y**2)
+
+R2 = np.sqrt((X - x_offset)**2 + Y**2)
+
+k = np.linspace(0.1, 10.0, N_modes)
+
+dk = k[1] - k[0]
+
+omega = np.sqrt(g * k)
+
+center_y_idx = Ny // 2
+
+# ==============================================================================
+
+# 2. Case Tracking Configurations (Release & Fall Physics)
+# ==============================================================================
+
+# Reference Heights
+
+h_base = 6.0
+
+t_fall_base = np.sqrt(2 * h_base / g)
+
+# --- COL 1: Original Scenario (Single Pebble, Centre) ---
+
+t_hit_c1 = t_fall_base
+
+# --- COL 2: Original Scenario (Two Pebbles, Symmetrical) ---
+
+t_hit_c2 = t_fall_base
+
+# --- COL 3: Delayed Drop Scenario (Same Height, Delay Shifted) ---
+
+t_rel_c3_p1 = 0.0
+
+t_rel_c3_p2 =1.5
+
+t_hit_c3_p1 = t_rel_c3_p1 + t_fall_base
+t_hit_c3_p2 = t_rel_c3_p2 + t_fall_base
+# --- COL 4: Different Heights Scenario (Simultaneous Release) ---
+h_c4_p1, h_c4_p2 = 8.0, 3.0
+t_fall_c4_p1 = np.sqrt(2 * h_c4_p1 /g)
+t_fall_c4_p2 = np.sqrt(2 * h_c4_p2 / g)
+t_hit_c4_p1 = t_fall_c4_p1
+t_hit_c4_p2 = t_fall_c4_p2
+# ==============================================================================
+# 3. Spectral Windowing Setup
+# ==============================================================================
+F_k_base = (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
+alpha = 0.2
+window = np.ones_like(k)
+taper_len = int(alpha * N_modes)
+if taper_len > 0:
+    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
+F_k_windowed_base = F_k_base * window
+# ==============================================================================
+# 4. 2x4 Subplot Architecture Configuration
+# ==============================================================================
+# Sized dynamically with structural margins to accommodate text positioning
+fig, axs = plt.subplots(2, 4, figsize=(22, 11),
+                        gridspec_kw={'height_ratios': [3.6, 1.0]})
+fig.subplots_adjust(left=0.04, right=0.96, bottom=0.08, top=0.88, wspace=0.22,
+                    hspace=0.45)
+# Setup the 3D rows cleanly
+ax3d = []
+titles_3d = [
+    r'$\\mathbf{Scenario\\ 1:\\ Single\\ Pebble}$\\n3D Surface View ($x=0$)',
+    r'$\\mathbf{Scenario\\ 2:\\ Twin\\ Pebbles}$\\n3D Surface View ($x=\\pm 8$)',
+    r'$\\mathbf{Scenario\\ 3:\\ Delayed\\ Drop}$\\n3D Surface View ($\\Delta t = 1.5\\,\\mathrm{s}$)',
+    r'$\\mathbf{Scenario\\ 4:\\ Varied\\ Heights}$\\n3D Surface View ($h_1=8\\,\\mathrm{m},\\ h_2=3\\,\\mathrm{m}$)'
+]
+for i in range(4):
+    fig.delaxes(axs[0, i])
+    ax = fig.add_subplot(2, 4, i + 1, projection='3d', computed_zorder=False)
+    ax.set_zlim(-1.0, 8.5)
+    ax.axis('off')
+    pos = ax.get_position()
+    # Boost dimensions vertically to take advantage of dead space
+    ax.set_position([pos.x0, pos.y0 - 0.03, pos.width, pos.height * 1.12])
+    ax.dist = 3.8
+    ax.view_init(elev=32, azim=-45)
+    ax.set_title(titles_3d[i], fontsize=11, pad=10)
+    ax3d.append(ax)
+# Setup the matching 2D bottom layout
+ax2d = [axs[1, i] for i in range(4)]
+titles_2d = [
+    r'Single Drop Profile: $\\eta(x, Y=0)$',
+    r' Twin Symmetrical Profile: $\\eta(x, Y=0)$',
+    r'Delayed Drop Profile: $\\eta(x, Y=0)$',
+    r'Variable Heights Profile: $\\eta(x, Y=0)$'
+]
+for i, (ax, title) in enumerate(zip(ax2d, titles_2d)):
+    ax.set_xlim(-x_max, x_max)
+    ax.set_ylim(-0.9, 1.9)
+    ax.grid(True, linestyle=':', alpha=0.5)
+    ax.set_xlabel(r'Spatial Coordinate, $x$ ($\\mathrm{m}$)', fontsize=9)
+    if i == 0:
+        ax.set_ylabel(r'Wave Amplitude, $\\eta$',
+                      fontsize=11)
+
+    ax.set_title(title, fontsize=10, pad=10)
+# Initialize Artist Storage Pipelines
+surfs = [None] * 4
+lines = [None] * 4
+line_colors = ['#004c6d', '#257d9d', '#990000', '#c45a11']
+Z_flat = np.zeros_like(X)
+for i in range(4):
+    surfs[i] = ax3d[i].plot_surface(X, Y, Z_flat, cmap='YlGnBu_r', edgecolor='none',
+                                    vmin=-0.5, vmax=1.2, zorder=1)
+    lines[i], = ax2d[i].plot(x, np.zeros_like(x), color=line_colors[i], linewidth=2.5)
+time_text = fig.text(0.5, 0.94, "", ha='center', fontsize=14, fontweight='bold', color='black')
+# ==============================================================================
+# 5. Physics Helper Kernel
+# ==============================================================================
+def compute_wave_profile(R, t_wave):
+    if t_wave <= 0:
+        return np.zeros_like(R)
+    eta_accum = np.zeros_like(R)
+    eps = 0.12
+    decay = np.exp(-damping * t_wave)
+    F_k_windowed = A0 * F_k_windowed_base
+    for i in range(N_modes):
+        kw = k[i]
+        om = omega[i]
+        amp = F_k_windowed[i] * dk
+        j0 = np.cos(kw * R - om * t_wave) / np.sqrt(eps + kw * R)
+        eta_accum += amp * j0
+    return eta_accum * 0.48 * decay
+# ==============================================================================
+# 6. Unified Core Animation Pipeline
+# ==============================================================================
+def update(frame):
+    t_sim = frame * 0.045
+    # Wipe canvas structures safely
+    for i in range(4):
+        for art in list(ax3d[i].collections):
+            art.remove()
+    eta = [np.zeros_like(X) for _ in range(4)]
+    # -------------------------------------------------------
+    # COLUMN 1: Original Single Pebble Drop
+    # -------------------------------------------------------
+    if t_sim < t_hit_c1:
+        z_c1 = max(0.0, h_base - 0.5 * g * t_sim**2)
+        ax3d[0].scatter([0], [0], [z_c1], color='black', edgecolor='black', s=160,
+                        depthshade=False, zorder=10)
+    else:
+        eta[0] += compute_wave_profile(R_center, t_sim - t_hit_c1)
+    # -------------------------------------------------------
+    # COLUMN 2: Original Symmetrical Twin Pebble Drop
+    # -------------------------------------------------------
+    if t_sim < t_hit_c2:
+        z_c2 = max(0.0, h_base - 0.5 * g * t_sim**2)
+        ax3d[1].scatter([-x_offset, x_offset], [0, 0], [z_c2, z_c2], color='black', edgecolor='black',
+                        s=160, depthshade=False, zorder=10)
+    else:
+        eta[1] += compute_wave_profile(R1, t_sim - t_hit_c2) + compute_wave_profile(R2, t_sim - t_hit_c2)
+    # -------------------------------------------------------
+    # COLUMN 3: Delayed Symmetrical Drop
+    # -------------------------------------------------------
+    if t_sim < t_hit_c3_p1:
+        z3_1 = max(0.0, h_base - 0.5 * g * t_sim**2)
+        ax3d[2].scatter([-x_offset], [0], [z3_1], color='black', edgecolor='black', s=160,
+                        depthshade=False, zorder=10)
+    else:
+        eta[2] += compute_wave_profile(R1, t_sim - t_hit_c3_p1)
+
+    if t_sim < t_hit_c3_p2:
+        if t_sim >= t_rel_c3_p2:
+            z3_2 = max(0.0, h_base - 0.5 * g * (t_sim - t_rel_c3_p2)**2)
+            ax3d[2].scatter([x_offset], [0], [z3_2], color='black', edgecolor='black', s=160,
+                            depthshade=False, zorder=10)
+    else:
+        eta[2] += compute_wave_profile(R2, t_sim - t_hit_c3_p2)
+    # -------------------------------------------------------
+    # COLUMN 4: Varied Target Heights Drop
+    # -------------------------------------------------------
+    if t_sim < t_hit_c4_p1:
+        z4_1 = max(0.0, h_c4_p1 - 0.5 * g * t_sim**2)
+        ax3d[3].scatter([-x_offset], [0], [z4_1], color='black', edgecolor='black', s=160,
+                        depthshade=False, zorder=10)
+    else:
+        eta[3] += compute_wave_profile(R1, t_sim - t_hit_c4_p1)
+
+    if t_sim < t_hit_c4_p2:
+        z4_2 = max(0.0, h_c4_p2 - 0.5 * g * t_sim**2)
+        ax3d[3].scatter([x_offset], [0], [z4_2], color='black', edgecolor='black', s=160,
+                        depthshade=False, zorder=10)
+    else:
+        eta[3] += compute_wave_profile(R2, t_sim - t_hit_c4_p2)
+    # Handle explicit boundary states right on frames of contact
+    contact_checks = [
+        (t_hit_c1, [R_center], 0), (t_hit_c2, [R1, R2], 1),
+        (t_hit_c3_p1, [R1], 2), (t_hit_c3_p2, [R2], 2),
+        (t_hit_c4_p1, [R1], 3), (t_hit_c4_p2, [R2], 3)
+    ]
+    for t_hit, r_mats, idx in contact_checks:
+        if abs(t_sim - t_hit) < 0.025:
+            for r_mat in r_mats:
+                eta[idx] += A0 * np.exp(-0.5 * (r_mat / sigma)**2)
+    # Render surface mappings and cross-sections
+    for i in range(4):
+        eta[i][np.abs(eta[i]) < 1e-3] = 0.0
+        ax3d[i].plot_surface(X, Y, eta[i], cmap='YlGnBu_r', edgecolor='none',
+                             vmin=-0.5, vmax=1.2, zorder=1)
+        lines[i].set_ydata(eta[i][center_y_idx, :])
+
+    # Centred runtime configuration using standard raw math text strings
+    time_text.set_text(r"$\\mathrm{{Unified\\ Simulation\\ System\\ Runtime,}}\\ t = {:.2f}\\,\\mathrm{{s}}$".format(t_sim))
+    return lines
+# ==============================================================================
+# 7. Computation Pipeline
+# ==============================================================================
+total_duration = 15.0
+total_frames = int(total_duration / 0.045)
+print(f"Compiling a unified 2x4 layout visual matrix ({total_frames} frames)...")
+ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
+
+try:
+    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Wave Lab'),
+                                    bitrate=3000)
+
+    ani.save('wave_synchronized_matrix_2x4.mp4', writer=writer)
+    print("SUCCESS: Unified 2x4 layout video compiled safely.")
+except Exception as e:
+    # NOTE: the source PDF ends at "except Exception as e:" (truncated); the lines
+    # below follow the HTML fallback used in the sibling scripts.
+    ani.save('wave_synchronized_matrix_2x4.html', writer=animation.HTMLWriter(fps=25))
+    print("SUCCESS: Unified 2x4 layout HTML interactive window compiled safely.")
+
+
+
+# ==========================================================================
+# Sequential 2x2 scenario sets (baseline, then variations): wave_3d_all_surface_views.py
+# ==========================================================================
+# Author: Waqas Rasul
+# All surface views and wave dispersions: sequential 2x2 (Set 1 baseline, Set 2 altered physics)
+import numpy as np
+
+import matplotlib.pyplot as plt
+
+import matplotlib.animation as animation
+from mpl_toolkits.mplot3d import Axes3D
+# ==============================================================================
+
+# 1. Unified Physics & Spatial Parameters
+# ==============================================================================
+
+g = 9.81         # Acceleration due to gravity (m/s**2)
+
+N_modes=200 # Spectral components
+x_max, y_max = 40.0, 40.0
+
+Nx, Ny = 130,130 # Unified grid resolution
+sigma = 1.0       # Splash width
+
+A0 = 1.7        # Base amplitude
+
+x_offset = 8.0 # Spatial separation from origin
+
+damping =0.14 #Smooth energy decay friction
+
+# Shared Spatial Coordinate Mesh Matrix
+x = np.linspace(-x_max, x_max, Nx)
+
+y = np.linspace(-y_max, y_max, Ny)
+
+X, Y = np.meshgrid(x, y)
+
+# Radius matrices for wave center profiles
+R_center = np.sqrt(X**2 + Y**2)
+
+R1 = np.sqrt((X + x_offset)**2 + Y**2)
+
+R2 = np.sqrt((X - x_offset)**2 + Y**2)
+
+k = np.linspace(0.1, 10.0, N_modes)
+
+dk = k[1] - k[0]
+
+omega = np.sqrt(g * k)
+
+center_y_idx = Ny // 2
+
+# ==============================================================================
+
+# 2. Case Tracking Configurations (Release & Fall Physics)
+# ==============================================================================
+
+h_base = 6.0
+
+t_fall_base = np.sqrt(2 * h_base / g)
+
+# --- BLOCK 1 TIMINGS (0.0s - 15.0s) ---
+t_hit_b1_col1 = t_fall_base
+
+t_hit_b1_col2 = t_fall_base
+
+# --- BLOCK 2 TIMINGS (15.0s - 30.0s) ---
+t_rel_b2_c1_p1 = 0.0
+
+t_rel_b2_c1_p2=1.5
+
+t_hit_b2_col1_p1 = t_rel_b2_c1_p1 + t_fall_base
+
+t_hit_b2_col1_p2 = t_rel_b2_c1_p2 + t_fall_base
+
+h_b2_c2_p1, h_b2_c2_p2 = 8.0, 3.0
+t_fall_b2_c2_p1 = np.sqrt(2 * h_b2_c2_p1/g)
+t_fall_b2_c2_p2 = np.sqrt(2 * h_b2_c2_p2 / g)
+t_hit_b2_col2_p1 = t_fall_b2_c2_p1
+t_hit_b2_col2_p2 = t_fall_b2_c2_p2
+# ==============================================================================
+# 3. Spectral Windowing Setup
+# ==============================================================================
+F_k_base = (sigma**2) * np.exp(- (k**2 * sigma**2) / 2)
+alpha = 0.2
+window = np.ones_like(k)
+taper_len = int(alpha * N_modes)
+if taper_len > 0:
+    window[-taper_len:] = 0.5 * (1 + np.cos(np.linspace(0, np.pi, taper_len)))
+F_k_windowed_base = F_k_base * window
+# ==============================================================================
+# 4. 2x2 Subplot Grid Configuration
+# ==============================================================================
+fig, axs = plt.subplots(2, 2, figsize=(14, 11),
+                        gridspec_kw={'height_ratios': [3.6, 1.0]})
+fig.subplots_adjust(left=0.05, right=0.95, bottom=0.08, top=0.88, wspace=0.16,
+                    hspace=0.48)
+fig.delaxes(axs[0, 0])
+fig.delaxes(axs[0, 1])
+ax3d_1 = fig.add_subplot(2, 2, 1, projection='3d', computed_zorder=False)
+ax3d_2 = fig.add_subplot(2, 2, 2, projection='3d', computed_zorder=False)
+# Position adjustments to prevent clipping text
+for ax3d in [ax3d_1, ax3d_2]:
+    ax3d.set_zlim(-1.0, 8.5)
+    ax3d.axis('off')
+    pos = ax3d.get_position()
+    ax3d.set_position([pos.x0, pos.y0 - 0.04, pos.width, pos.height * 1.15])
+    ax3d.dist = 3.6
+    ax3d.view_init(elev=32, azim=-45)
+ax2d_1, ax2d_2 = axs[1, 0], axs[1, 1]
+for ax2d in [ax2d_1, ax2d_2]:
+    ax2d.set_xlim(-x_max, x_max)
+    ax2d.set_ylim(-0.9, 1.9)
+    ax2d.grid(True, linestyle=':', alpha=0.5)
+    ax2d.set_xlabel(r'Spatial Distance, $x$ ($\\mathrm{m}$)', fontsize=9)
+ax2d_1.set_ylabel(r'Wave Amplitude, $\\eta$', fontsize=11)
+# Persistent line track references
+line1, = ax2d_1.plot(x, np.zeros_like(x), color='#004c6d', linewidth=2.5)
+line2, = ax2d_2.plot(x, np.zeros_like(x), color='#990000', linewidth=2.5)
+# Text canvas tracking objects
+time_text = fig.text(0.5, 0.94, "", ha='center', fontsize=13, fontweight='bold', color='black')
+set_banner = fig.text(0.5, 0.91, "", ha='center', fontsize=12, color='#495057')
+# ==============================================================================
+# 5. Physics Calculation Kernel
+# ==============================================================================
+def compute_wave_profile(R, t_wave):
+    if t_wave <= 0:
+        return np.zeros_like(R)
+    eta_accum = np.zeros_like(R)
+    eps = 0.12
+    decay = np.exp(-damping * t_wave)
+    F_k_windowed = A0 * F_k_windowed_base
+    for i in range(N_modes):
+        kw = k[i]
+        om = omega[i]
+        amp = F_k_windowed[i] * dk
+        j0 = np.cos(kw * R - om * t_wave) / np.sqrt(eps + kw * R)
+        eta_accum += amp * j0
+    return eta_accum * 0.48 * decay
+# ==============================================================================
+# 6. Core Sequential Animation Loop
+# ==============================================================================
+def update(frame):
+    t_sim = frame * 0.045
+    # Wipe temporary surface elements cleanly
+    for ax3d in [ax3d_1, ax3d_2]:
+        for art in list(ax3d.collections):
+            art.remove()
+    eta1 = np.zeros_like(X)
+    eta2 = np.zeros_like(X)
+    # -------------------------------------------------------
+    # PHASE 1 ACTIVE DISPLAY: Original Scenarios (t < 15.0s)
+    # -------------------------------------------------------
+    if t_sim < 15.0:
+        set_banner.set_text(r'$\\mathrm{\\mathbf{SET\\ 1:\\ Baseline\\ Benchmark\\ Dropping\\ Sequences}}$')
+        ax3d_1.set_title(r'$\\mathrm{Single\\ Pebble\\ Drop\\ -\\ [Origin]}$', fontsize=11,
+                         pad=4)
+        ax3d_2.set_title(r'$\\mathrm{Twin\\ Pebble\\ Interaction\\ -\\ [Symmetrical]}$',
+                         fontsize=11, pad=4)
+        ax2d_1.set_title(r'$\\mathrm{Single\\ Benchmark:\\ }\\eta(x, Y=0)$', fontsize=10,
+                         pad=10)
+        ax2d_2.set_title(r'$\\mathrm{Twin\\ Benchmark:\\ }\\eta(x, Y=0)$', fontsize=10,
+                         pad=10)
+        # Left Axis: Single Center Pebble
+        if t_sim < t_hit_b1_col1:
+            z1 = max(0.0, h_base - 0.5 * g * t_sim**2)
+            ax3d_1.scatter([0], [0], [z1], color='black', edgecolor='black', s=160,
+                           depthshade=False, zorder=10)
+        else:
+            eta1 += compute_wave_profile(R_center, t_sim - t_hit_b1_col1)
+            if abs(t_sim - t_hit_b1_col1) < 0.025:
+                eta1 += A0 * np.exp(-0.5 * (R_center / sigma)**2)
+        # Right Axis: Simultaneous Twin Pebbles
+        if t_sim < t_hit_b1_col2:
+            z2 = max(0.0, h_base - 0.5 * g * t_sim**2)
+            ax3d_2.scatter([-x_offset, x_offset], [0, 0], [z2, z2], color='black', edgecolor='black',
+                           s=160, depthshade=False, zorder=10)
+        else:
+            t_w = t_sim - t_hit_b1_col2
+            eta2 += compute_wave_profile(R1, t_w) + compute_wave_profile(R2, t_w)
+            if abs(t_sim - t_hit_b1_col2) < 0.025:
+                eta2 += A0 * np.exp(-0.5 * (R1 / sigma)**2) + A0 * np.exp(-0.5 * (R2 / sigma)**2)
+        time_clock = t_sim
+    # ---------------------------------------------------------
+    # PHASE 2 ACTIVE DISPLAY: Advanced Scenarios (15.0s <= t < 30.0s)
+    # ---------------------------------------------------------
+    else:
+        t_phase2 = t_sim - 15.0
+        set_banner.set_text(r'$\\mathrm{\\mathbf{SET\\ 2:\\ Altered\\ Physics\\ Parameter\\ Variations}}$')
+        ax3d_1.set_title(r'$\\mathrm{Delayed\\ Release\\ -\\ [1.5s\\ Offset]}$', fontsize=11,
+                         pad=4)
+        ax3d_2.set_title(r'$\\mathrm{Different\\ Launch\\ Heights\\ -\\ [8m\\ vs\\ 3m]}$',
+                         fontsize=11, pad=4)
+        ax2d_1.set_title(r'$\\mathrm{Delayed\\ Variant:\\ }\\eta(x, Y=0)$', fontsize=10, pad=10)
+        ax2d_2.set_title(r'$\\mathrm{Variable\\ Heights:\\ }\\eta(x, Y=0)$', fontsize=10, pad=10)
+
+        # Left Axis: Delayed Drop Variant
+        if t_phase2 < t_hit_b2_col1_p1:
+            z1_b2 = max(0.0, h_base - 0.5 * g * t_phase2**2)
+            ax3d_1.scatter([-x_offset], [0], [z1_b2], color='black', edgecolor='black', s=160,
+                           depthshade=False, zorder=10)
+        else:
+            eta1 += compute_wave_profile(R1, t_phase2 - t_hit_b2_col1_p1)
+            if abs(t_phase2 - t_hit_b2_col1_p1) < 0.025:
+                eta1 += A0 * np.exp(-0.5 * (R1 / sigma)**2)
+        if t_phase2 < t_hit_b2_col1_p2:
+            if t_phase2 >= t_rel_b2_c1_p2:
+                z2_b2 = max(0.0, h_base - 0.5 * g * (t_phase2 - t_rel_b2_c1_p2)**2)
+                ax3d_1.scatter([x_offset], [0], [z2_b2], color='black', edgecolor='black', s=160,
+                               depthshade=False, zorder=10)
+        else:
+            eta1 += compute_wave_profile(R2, t_phase2 - t_hit_b2_col1_p2)
+            if abs(t_phase2 - t_hit_b2_col1_p2) < 0.025:
+                eta1 += A0 * np.exp(-0.5 * (R2 / sigma)**2)
+        # Right Axis: Variable Launch Heights Variant
+        if t_phase2 < t_hit_b2_col2_p1:
+            z4_1 = max(0.0, h_b2_c2_p1 - 0.5 * g * t_phase2**2)
+            ax3d_2.scatter([-x_offset], [0], [z4_1], color='black', edgecolor='black', s=160,
+                           depthshade=False, zorder=10)
+        else:
+            eta2 += compute_wave_profile(R1, t_phase2 - t_hit_b2_col2_p1)
+            if abs(t_phase2 - t_hit_b2_col2_p1) < 0.025:
+                eta2 += A0 * np.exp(-0.5 * (R1 / sigma)**2)
+        if t_phase2 < t_hit_b2_col2_p2:
+            z4_2 = max(0.0, h_b2_c2_p2 - 0.5 * g * t_phase2**2)
+            ax3d_2.scatter([x_offset], [0], [z4_2], color='black', edgecolor='black', s=160,
+                           depthshade=False, zorder=10)
+        else:
+            eta2 += compute_wave_profile(R2, t_phase2 - t_hit_b2_col2_p2)
+            if abs(t_phase2 - t_hit_b2_col2_p2) < 0.025:
+                eta2 += A0 * np.exp(-0.5 * (R2 / sigma)**2)
+        time_clock = t_phase2
+
+    # Clean small floating-point structures & project geometries
+
+    eta1[np.abs(eta1) < 1e-3] = 0.0
+
+    eta2[np.abs(eta2) < 1e-3] = 0.0
+
+    ax3d_1.plot_surface(X, Y, eta1, cmap='YlGnBu_r', edgecolor='none',
+                        vmin=-0.5, vmax=1.2, zorder=1)
+
+    ax3d_2.plot_surface(X, Y, eta2, cmap='YlGnBu_r', edgecolor='none',
+                        vmin=-0.5, vmax=1.2, zorder=1)
+
+    line1.set_ydata(eta1[center_y_idx, :])
+
+    line2.set_ydata(eta2[center_y_idx, :])
+    time_text.set_text(r"$\\mathrm{{Current\\ Phase\\ Elapsed\\ Timer,}}\\ t = {:.2f}\\,\\mathrm{{s}}$".format(time_clock))
+
+    return line1, line2
+# ==============================================================================
+# 7. Compilation Pipeline
+# ==============================================================================
+total_duration = 30.0 # Combined sequence timeline metrics (15s per block)
+total_frames = int(total_duration / 0.045)
+print(f"Compiling a 2-stage sequential 2x2 fluid animation layout ({total_frames} frames)...")
+ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=False)
+try:
+    writer = animation.FFmpegWriter(fps=25, metadata=dict(artist='AI Wave Lab'),
+                                    bitrate=3000)
+    ani.save('wave_sequential_matrix_2x2.mp4', writer=writer)
+
+    print("SUCCESS: 30-second sequenced 2x2 simulation video compiled safely.")
+
+except Exception as e:
+    ani.save('wave_sequential_matrix_2x2.html', writer=animation.HTMLWriter(fps=25))
+    print("SUCCESS: Sequential settled HTML interactive canvas generated.")
 `,
 
         m09: `# Author: Waqas Rasul
@@ -6397,31 +5919,41 @@ function m3dField(scn, t) {
   return { Z, P1, pebbles };
 }
 function m3dDraw1D(ctx, bx, by, bw, bh, xs, ys, color, small) {
+  // centreline profile eta(x, 0): zero sits in the middle of a symmetric range, no grid lines, labelled axes
   ctx.save();
-  ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
-  ctx.strokeRect(bx, by, bw, bh);
-  const yMin = -0.9, yMax = 1.9;
-  const my = (v) => by + bh * (1 - (Math.max(yMin, Math.min(yMax, v)) - yMin) / (yMax - yMin));
-  ctx.strokeStyle = 'rgba(15,23,42,0.18)';
-  ctx.beginPath(); ctx.moveTo(bx, my(0)); ctx.lineTo(bx + bw, my(0)); ctx.stroke();
+  const A = 2.0, padL = small ? 34 : 44, padR = 8, padT = 4, padB = small ? 26 : 30;
+  const x0 = bx + padL, x1 = bx + bw - padR, y0 = by + padT, y1 = by + bh - padB;
+  const my = (v) => y0 + (y1 - y0) * (0.5 - Math.max(-A, Math.min(A, v)) / (2 * A));
+  const mx = (v) => x0 + (x1 - x0) * (v + 40) / 80;
+  ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
+  ctx.fillStyle = '#1e293b'; ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`;
+  ctx.textAlign = 'right';
+  [-2, -1, 0, 1, 2].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0 - 3, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(1), x0 - 5, my(v) + 3); });
+  ctx.textAlign = 'center';
+  [-40, -20, 0, 20, 40].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y1); ctx.lineTo(mx(v), y1 + 3); ctx.stroke(); ctx.fillText(String(v), mx(v), y1 + 12); });
+  ctx.font = `600 ${small ? 8.5 : 9.5}px Inter, sans-serif`;
+  ctx.fillText('Distance x (m)', (x0 + x1) / 2, y1 + (small ? 23 : 26));
+  ctx.save(); ctx.translate(bx + 8, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('\u03b7 (m)', 0, 0); ctx.restore();
+  ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.clip();
   ctx.strokeStyle = color; ctx.lineWidth = small ? 1.6 : 2.2; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
   ctx.beginPath();
   for (let i = 0; i < xs.length; i++) {
-    const px = bx + bw * (xs[i] + 40) / 80, py = my(ys[i]);
+    const dead = Math.abs(ys[i]) < 0.002 ? 0 : ys[i];
+    const px = mx(xs[i]), py = my(dead);
     if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
   }
   ctx.stroke();
   ctx.restore();
 }
-function m3dDraw(ctx, w, h, frame, scns, cols, rows) {
+function m3dDraw(ctx, w, h, frame, scns, cols, rows, quiet) {
   const t = frame * 0.045;
   const W = WAVE3D_SHARED;
   ctx.fillStyle = '#0f172a';
   ctx.textAlign = 'center';
   const small = w < 440;
   ctx.font = `700 ${small ? 11 : 13}px Inter, sans-serif`;
-  ctx.fillText(`Unified Simulation Runtime, t = ${t.toFixed(2)} s`, w / 2, 17);
-  const top = 26, gap = 4;
+  if (!quiet) ctx.fillText(`Unified Simulation Runtime, t = ${t.toFixed(2)} s`, w / 2, 17);
+  const top = quiet ? 4 : 26, gap = 4;
   const cw = (w - gap * (cols + 1)) / cols;
   const ch = (h - top - gap * rows) / rows;
   scns.forEach((scn, i) => {
@@ -6431,10 +5963,11 @@ function m3dDraw(ctx, w, h, frame, scns, cols, rows) {
     ctx.fillStyle = '#0f172a';
     ctx.textAlign = 'center';
     ctx.font = `700 ${small ? 8.5 : 10.5}px Inter, sans-serif`;
-    ctx.fillText(scn.title, cx0 + cw / 2, cy0 + 9);
-    const surfH = ch * (rows === 1 ? 0.66 : 0.62);
-    renderIsometricSurface(ctx, { x: cx0, y: cy0 + 10, w: cw, h: surfH }, f.Z, f.pebbles, -1.0, 8.5);
-    const py0 = cy0 + 10 + surfH + 4, ph = ch - surfH - 18;
+    if (!quiet) ctx.fillText(scn.title, cx0 + cw / 2, cy0 + 9);
+    const off = quiet ? 0 : 10;
+    const surfH = ch * (rows === 1 ? 0.6 : 0.62);
+    renderIsometricSurface(ctx, { x: cx0, y: cy0 + off, w: cw, h: surfH }, f.Z, f.pebbles, -1.0, 8.5);
+    const py0 = cy0 + off + surfH + 4, ph = ch - surfH - (quiet ? 6 : 18);
     m3dDraw1D(ctx, cx0 + 3, py0, cw - 6, Math.max(20, ph), W.x1, f.P1, M3D_COL[i % 4], small);
   });
 }
@@ -6563,6 +6096,7 @@ const MODULES = [
             'Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1–41.',
             'Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388(6642), 557–561.'
           ],
+          panelTitle() { return 'Parabolic Basin Internal Wave Attractor Suite'; },
           getTelemetry(frame) {
             const k = 4.0 + (frame / 139) * 10.0;
             const t = frame * 0.12;
@@ -6578,10 +6112,10 @@ const MODULES = [
             ctx.fillRect(0, 0, w, h);
 
             const isNarrow = w < 440;
-            const padL = isNarrow ? 44 : 50;
+            const padL = isNarrow ? 52 : 58;
             const padR = isNarrow ? 14 : 22;
-            const padT = isNarrow ? 44 : 50;
-            const padB = isNarrow ? 54 : 60;
+            const padT = 10;
+            const padB = isNarrow ? 58 : 64;
 
             const plotW = Math.max(120, w - padL - padR);
             const totalPlotH = Math.max(140, h - padT - padB);
@@ -6590,45 +6124,25 @@ const MODULES = [
             const topY = padT;
             const botY = padT + topH; // hspace = 0 (attached layout)
 
-            // Figure Title (generous top margin, zero overlap)
-            ctx.fillStyle = '#0f172a';
-            ctx.textAlign = 'center';
-            ctx.font = `700 ${isNarrow ? 11.5 : 13.5}px Inter, sans-serif`;
-            ctx.fillText('Parabolic Basin Internal Wave Attractor Suite', w * 0.5, isNarrow ? 17 : 20);
-            ctx.font = `500 ${isNarrow ? 10 : 11.5}px "JetBrains Mono", monospace`;
-            ctx.fillStyle = '#334155';
-            ctx.fillText(`Wavenumber k: ${kVal.toFixed(2)}  |  Time t: ${tSec.toFixed(2)} s`, w * 0.5, isNarrow ? 33 : 37);
-
             // Characteristic field f(c) built exactly as in render_parabola_suite.py (bimodal ray map, binned & smoothed)
             const FLD = m01Field(kVal);
             function rayReflect(c) { return FLD.f(c); }
 
             // 1. TOP SUBPLOT: f(x) over [-1, 1] with red 'Fundamental Intervals' bars at y = 1.30
-            const yTopMin = -1.55;
-            const yTopMax = 1.68;
+            const yTopMin = -1.3;
+            const yTopMax = 1.6;
             function mapTopY(val) {
               return topY + topH * (1.0 - (val - yTopMin) / (yTopMax - yTopMin));
             }
             function mapX(xv) {
-              return padL + plotW * ((xv + 1.0) * 0.5);
+              return padL + plotW * ((xv + 1.05) / 2.1);
             }
-
-            // Subtle grid in top plot
-            ctx.strokeStyle = '#e2e8f0';
-            ctx.lineWidth = 0.8;
-            [0.4, -0.45, -0.9].forEach(yv => {
-              const py = mapTopY(yv);
-              ctx.beginPath();
-              ctx.moveTo(padL, py);
-              ctx.lineTo(padL + plotW, py);
-              ctx.stroke();
-            });
 
             // Plot f(x) curve
             ctx.strokeStyle = '#0f172a';
             ctx.lineWidth = 1.5;
             ctx.beginPath();
-            const nLine = Math.max(180, Math.floor(plotW));
+            const nLine = Math.max(300, Math.floor(plotW * 2));
             for (let i = 0; i <= nLine; i++) {
               const xv = -1.0 + (2.0 * i) / nLine;
               const fv = rayReflect(xv);
@@ -6644,17 +6158,17 @@ const MODULES = [
             ctx.strokeStyle = '#dc2626';
             ctx.lineWidth = 2.6;
             ctx.beginPath();
-            ctx.moveTo(mapX(-0.82), pyBar);
-            ctx.lineTo(mapX(-0.18), pyBar);
-            ctx.moveTo(mapX(0.18), pyBar);
-            ctx.lineTo(mapX(0.82), pyBar);
+            ctx.moveTo(mapX(-0.85), pyBar);
+            ctx.lineTo(mapX(-0.65), pyBar);
+            ctx.moveTo(mapX(0.15), pyBar);
+            ctx.lineTo(mapX(0.35), pyBar);
             ctx.stroke();
 
             // Legend label cleanly above bar
             ctx.fillStyle = '#dc2626';
             ctx.font = `600 ${isNarrow ? 8.5 : 9.5}px Inter, sans-serif`;
-            ctx.textAlign = 'right';
-            ctx.fillText('— Fundamental Intervals', padL + plotW - 6, pyBar - 7);
+            ctx.textAlign = 'left';
+            ctx.fillText('Fundamental Intervals', mapX(0.40), pyBar + 3);
 
             // Top subplot border & Y ticks
             ctx.strokeStyle = '#0f172a';
@@ -6664,11 +6178,11 @@ const MODULES = [
             ctx.fillStyle = '#1e293b';
             ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
             ctx.textAlign = 'right';
-            [0.4, -0.45, -0.9].forEach(yv => {
-              ctx.fillText(yv.toString(), padL - 5, mapTopY(yv) + 3);
+            [1.0, 0.0, -1.0].forEach(yv => {
+              ctx.fillText(yv.toFixed(1), padL - 5, mapTopY(yv) + 3);
             });
             ctx.save();
-            ctx.translate(12, topY + topH * 0.5);
+            ctx.translate(10, topY + topH * 0.5);
             ctx.rotate(-Math.PI / 2);
             ctx.textAlign = 'center';
             ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`;
@@ -6684,7 +6198,8 @@ const MODULES = [
 
             // Pixel-accurate streamfunction via an offscreen ImageData buffer
             {
-              const pw = Math.max(40, Math.round(plotW)), ph = Math.max(40, Math.round(botH));
+              const dpr = Math.min(2, Math.max(1, ctx.getTransform().a || 1));
+              const pw = Math.max(40, Math.round(plotW * dpr)), ph = Math.max(40, Math.round(botH * dpr));
               if (!this._psiCv) this._psiCv = document.createElement('canvas');
               const cv = this._psiCv;
               if (cv.width !== pw || cv.height !== ph) { cv.width = pw; cv.height = ph; }
@@ -6695,7 +6210,7 @@ const MODULES = [
                 const zv = zBotMax - ((j + 0.5) / ph) * (zBotMax - zBotMin);
                 for (let i = 0; i < pw; i++) {
                   const o = (j * pw + i) * 4;
-                  const xv = -1.0 + ((i + 0.5) / pw) * 2.0;
+                  const xv = -1.05 + ((i + 0.5) / pw) * 2.1;
                   const wallZ = -tau * (1.0 - xv * xv);
                   if (zv > 0 || zv < wallZ) { dd[o + 3] = 0; continue; }
                   const psi = (rayReflect(xv - zv) - rayReflect(xv + zv)) * FLD.scale;
@@ -6707,7 +6222,7 @@ const MODULES = [
                 }
               }
               pc.putImageData(im, 0, 0);
-              ctx.imageSmoothingEnabled = true;
+              ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
               ctx.drawImage(cv, padL, botY, plotW, botH);
             }
 
@@ -6749,7 +6264,7 @@ const MODULES = [
             ctx.fillText('x', padL + plotW * 0.5, botY + botH + 25);
 
             ctx.save();
-            ctx.translate(12, botY + botH * 0.5);
+            ctx.translate(10, botY + botH * 0.5);
             ctx.rotate(-Math.PI / 2);
             ctx.fillText('z', 0, 0);
             ctx.restore();
@@ -7752,8 +7267,6 @@ const MODULES = [
       ctx.fillText('Distance x (m)', padL + pw / 2, padT + ph + (isNarrow ? 34 : 38));
       ctx.save(); ctx.translate(13, padT + ph / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText('Surface elevation \u03b7 (m)', 0, 0); ctx.restore();
-      ctx.font = `500 ${isNarrow ? 10 : 11.5}px "JetBrains Mono", monospace`; ctx.fillStyle = '#334155'; ctx.textAlign = 'left';
-      ctx.fillText(`Time: ${t.toFixed(2)} s`, padL + 8, padT + 16);
       const NX = Math.max(600, Math.floor(pw * 1.4));
       ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
       ctx.strokeStyle = '#000000'; ctx.lineWidth = 2; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.beginPath();
@@ -7782,6 +7295,7 @@ const MODULES = [
     references: [
       'Shakura, N. I., & Sunyaev, R. A. (1973). Black holes in binary systems. Astronomy & Astrophysics, 24, 337-355.'
     ],
+    panelTitle() { return 'Hyper-Dense Orbiting Haze & Glowing Event Horizon Ring'; },
     getTelemetry(frame) { return `frame ${frame + 1} / 320  |  r_h = 0.75  |  particles ~ ${this._sim ? this._sim.n : 0}`; },
     render(ctx, w, h, frame) {
       const RH = 0.75, SP = 8.5, ZL = 4.5;
@@ -7815,39 +7329,80 @@ const MODULES = [
         }
         xs.length = j; ys.length = j; sim.n = j; sim.f++;
       }
-      // render (dark panel, like the matplotlib figure)
+      // render: dark panel with cosmic fog, additive haze, bloom, a glowing ring and labelled axes
       ctx.fillStyle = '#020205';
       ctx.fillRect(0, 0, w, h);
       const isNarrow = w < 440;
-      const padT = 30, padB = 22;
-      const side = Math.min(w - 16, h - padT - padB);
-      const cx = w / 2, cy = padT + (h - padT - padB) / 2;
+      const padL = isNarrow ? 44 : 54, padT = 8, padB = isNarrow ? 40 : 44;
+      const side = Math.min(w - padL - 10, h - padT - padB);
+      const cx = padL + (w - padL - 10) / 2, cy = padT + side / 2;
+      const left = cx - side / 2, top = cy - side / 2;
       const sc = side / (2 * ZL);
-      ctx.fillStyle = '#eeeeff';
-      ctx.textAlign = 'center';
-      ctx.font = `700 ${isNarrow ? 10.5 : 12.5}px Inter, sans-serif`;
-      ctx.fillText('Hyper-Dense Orbiting Haze & Glowing Event Horizon Ring', w / 2, 18);
-      ctx.strokeStyle = '#252535'; ctx.lineWidth = 1;
-      ctx.strokeRect(cx - side / 2, cy - side / 2, side, side);
       ctx.save();
-      ctx.beginPath(); ctx.rect(cx - side / 2, cy - side / 2, side, side); ctx.clip();
+      ctx.beginPath(); ctx.rect(left, top, side, side); ctx.clip();
+      // cosmic fog: wide, very soft warm/violet gradients behind the particles
+      const fog = ctx.createRadialGradient(cx, cy, RH * sc, cx, cy, side * 0.75);
+      fog.addColorStop(0, 'rgba(255,120,40,0.20)'); fog.addColorStop(0.35, 'rgba(150,50,120,0.13)'); fog.addColorStop(0.7, 'rgba(40,30,110,0.07)'); fog.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fog; ctx.fillRect(left, top, side, side);
       const xs = sim.xs, ys = sim.ys;
+      const OW = Math.max(60, Math.round(side / 2)), OH = OW;
+      if (!this._oc) this._oc = document.createElement('canvas');
+      const oc = this._oc; if (oc.width !== OW) { oc.width = OW; oc.height = OH; }
+      const ox = oc.getContext('2d'); ox.globalCompositeOperation = 'source-over'; ox.fillStyle = '#000'; ox.fillRect(0, 0, OW, OH);
+      ox.globalCompositeOperation = 'lighter';
+      const colour = (prox, a) => `rgba(${Math.round(255 * Math.min(1, prox * 1.6))},${Math.round(255 * Math.max(0, prox * 1.25 - 0.45))},${Math.round(255 * Math.max(0, prox * 1.8 - 1.45))},${a})`;
+      const k2 = OW / side;
+      if (!this._sprites) {
+        this._sprites = [];
+        for (let b = 0; b < 8; b++) {
+          const c = document.createElement('canvas'); c.width = c.height = 28; const g = c.getContext('2d');
+          const pr = (b + 0.5) / 8, gr = g.createRadialGradient(14, 14, 0, 14, 14, 14);
+          gr.addColorStop(0, colour(pr, 0.07 + 0.06 * pr)); gr.addColorStop(0.4, colour(pr, 0.025 + 0.02 * pr)); gr.addColorStop(1, colour(pr, 0));
+          g.fillStyle = gr; g.fillRect(0, 0, 28, 28); this._sprites.push(c);
+        }
+      }
+      for (let i = 0; i < xs.length; i++) {
+        const r = Math.hypot(xs[i], ys[i]);
+        const prox = 0.2 + 0.8 * Math.max(0, Math.min(1, (SP - r) / (SP - RH)));
+        const px = (xs[i] * sc + side / 2) * k2, py = (-ys[i] * sc + side / 2) * k2;
+        const sp = this._sprites[Math.min(7, Math.floor(prox * 8))];
+        ox.drawImage(sp, px - 7, py - 7, 14, 14);
+      }
+      // bloom: the low-resolution accumulation, scaled up smoothly, added over the scene (two widths)
+      ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.globalAlpha = 0.85; ctx.drawImage(oc, left - side * 0.02, top - side * 0.02, side * 1.04, side * 1.04);
+      ctx.globalAlpha = 0.35; ctx.drawImage(oc, left + side * 0.015, top + side * 0.015, side * 0.97, side * 0.97);
+      ctx.globalAlpha = 1;
+      // crisp particles on top
       for (let i = 0; i < xs.length; i++) {
         const r = Math.hypot(xs[i], ys[i]);
         const nd = Math.max(0, Math.min(1, (r - RH) / (SP - RH)));
-        const size = 0.5 + 3.4 * Math.pow(nd, 1.1);
+        const size = 0.6 + 2.8 * Math.pow(nd, 1.1);
         const prox = 0.2 + 0.8 * Math.max(0, Math.min(1, (SP - r) / (SP - RH)));
-        // inferno-like ramp
-        const R = Math.round(255 * Math.min(1, prox * 1.6)), G = Math.round(255 * Math.max(0, prox * 1.25 - 0.45)), B = Math.round(255 * Math.max(0, prox * 1.8 - 1.45));
-        ctx.fillStyle = `rgba(${R},${G},${B},0.9)`;
+        ctx.fillStyle = colour(prox, 0.85);
         ctx.fillRect(cx + xs[i] * sc - size / 2, cy - ys[i] * sc - size / 2, size, size);
       }
+      // glowing photon ring just outside the horizon
+      const rg = ctx.createRadialGradient(cx, cy, RH * sc * 0.98, cx, cy, RH * sc * 1.9);
+      rg.addColorStop(0, 'rgba(255,200,120,0.75)'); rg.addColorStop(0.18, 'rgba(255,120,40,0.38)'); rg.addColorStop(0.55, 'rgba(180,50,90,0.12)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(cx, cy, RH * sc * 1.9, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
       ctx.fillStyle = '#000000';
       ctx.beginPath(); ctx.arc(cx, cy, RH * sc, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      ctx.fillStyle = '#aaaaaa';
-      ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
-      ctx.fillText('x / r_g', cx, cy + side / 2 + 14);
+      // axes (both restored): box, ticks and labels
+      ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 1; ctx.strokeRect(left, top, side, side);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
+      [-4, -2, 0, 2, 4].forEach((v) => {
+        const px = cx + v * sc, py = cy - v * sc;
+        ctx.beginPath(); ctx.moveTo(px, top + side); ctx.lineTo(px, top + side + 4); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(left - 4, py); ctx.lineTo(left, py); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.fillText(String(v), px, top + side + 15);
+        ctx.textAlign = 'right'; ctx.fillText(String(v), left - 7, py + 3);
+      });
+      ctx.textAlign = 'center'; ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`; ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('x / r_g', cx, top + side + (isNarrow ? 29 : 31));
+      ctx.save(); ctx.translate(11, cy); ctx.rotate(-Math.PI / 2); ctx.fillText('y / r_g', 0, 0); ctx.restore();
     }
   },
 
@@ -7859,122 +7414,57 @@ const MODULES = [
     num: '07',
     fileName: 'wave_3d_pebble_interaction.py',
     badge: 'Module 07 • 3D Wave Interaction',
-    title: 'Single vs. Two-Pebble 3D / 1D Wave Interaction',
-    subtitle: 'Surface eta(x, y, t) from a Bessel-like radial spectrum with damping; centreline profile eta(x, 0) below each surface',
-    aspectClass: 'aspect-[4/5] sm:aspect-[16/10]',
-    totalFrames: 320,
+    title: 'Pebble-Drop Waves: Four Scenarios, 3D Surface and 1D Dispersion',
+    subtitle: 'Choose a scenario with the buttons: single pebble, twin pebbles, delayed second drop (1.5 s) or unequal heights (8 m / 3 m). Surface eta(x, y, t) with its centreline dispersion profile eta(x, 0) underneath.',
+    aspectClass: 'aspect-[4/5.4] sm:aspect-[16/11]',
+    totalFrames: 330,
     fps: 22,
     references: [
       'Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press.',
       'Whitham, G. B. (1974). Linear and Nonlinear Waves. Wiley.'
     ],
-    getTelemetry(frame) { return `t = ${(frame * 0.045).toFixed(2)} s  |  damping 0.14  |  pebble drop height 6 m`; },
-    render(ctx, w, h, frame) { m3dDraw(ctx, w, h, frame, [M3D_SCN.single, M3D_SCN.twin], 2, 1); }
-  },
-  {
-    id: 'm08',
-    num: '08',
-    fileName: 'wave_3d_scenario_matrix.py',
-    badge: 'Module 08 • Scenario Matrix',
-    title: '4-Scenario Unified 3D / 1D Dispersive Wave Matrix',
-    subtitle: 'Single pebble, twin pebbles, delayed second drop (1.5 s) and unequal heights (8 m / 3 m)',
-    aspectClass: 'aspect-[4/5.2] sm:aspect-[16/10]',
-    totalFrames: 330,
-    fps: 14,
-    references: [
-      'Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press.',
-      'Whitham, G. B. (1974). Linear and Nonlinear Waves. Wiley.'
-    ],
-    getTelemetry(frame) { return `t = ${(frame * 0.045).toFixed(2)} s  |  4 scenarios  |  t_total = 15 s`; },
-    render(ctx, w, h, frame) { m3dDraw(ctx, w, h, frame, [M3D_SCN.single, M3D_SCN.twin, M3D_SCN.delayed, M3D_SCN.heights], 2, 2); }
+    options: [{ id: 'single', label: 'Scenario 1' }, { id: 'twin', label: 'Scenario 2' }, { id: 'delayed', label: 'Scenario 3' }, { id: 'heights', label: 'Scenario 4' }],
+    optionLabel: 'Scenario',
+    view: 'single',
+    panelTitle() { return M3D_SCN[this.view].title + ': surface \u03b7(x, y, t) above, centreline profile \u03b7(x, 0) below'; },
+    getTelemetry(frame) { return `t = ${(frame * 0.045).toFixed(2)} s  |  damping 0.14  |  ` + ({ single: 'drop height 6 m', twin: 'two drops, 6 m, \u00b18 m apart', delayed: 'second drop delayed 1.5 s', heights: 'drop heights 8 m and 3 m' })[this.view]; },
+    render(ctx, w, h, frame) { m3dDraw(ctx, w, h, frame, [M3D_SCN[this.view]], 1, 1, true); }
   },
   {
     id: 'm10',
     num: '10',
-    fileName: 'salt_fingers_organic_plumes.py',
-    badge: 'Module 10 • Salt Fingers',
-    title: 'Double-Diffusive Salt Fingers',
-    subtitle: 'Pseudo-spectral 2D vorticity-temperature-salinity solver (Pr = 7, tau = 0.03, Ra = 7000, Rs = 5500) from your organic-plume script, 384 x 256 grid; mushroom plumes growing from the interface until the grid limit.',
-    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/9]',
+    fileName: 'salt_finger_solver.py',
+    badge: 'Module 10 \u2022 Salt Fingers',
+    title: 'Double-Diffusive Salt Fingers (Pseudo-Spectral Solver)',
+    subtitle: 'Warm, salty water above cold, fresh water: fingers nucleate along the interface and grow into mushroom plumes while the layers above and below stay quiescent. Frames come straight from the script shown under Inspect (768 \u00d7 768 grid, CPU run); the same file scales to 512\u00b2 to 2048\u00b2 on Colab GPUs.',
+    aspectClass: 'aspect-[5/4.4] sm:aspect-[16/10]',
     totalFrames: 240,
     fps: 24,
     references: [
       'Stern, M. E. (1960). The salt-fountain and thermohaline convection. Tellus, 12(2), 172-175.',
-      'Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press.'
+      'Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press.',
+      'Schmitt, R. W. (1994). Double diffusion in oceanography. Annual Review of Fluid Mechanics, 26, 255-285.'
     ],
-    getTelemetry(frame) { return `t = ${(frame * 0.0125).toFixed(2)}  |  Pr = 7  |  tau = 0.01  |  Rs/Ra = 2.0  |  fingers ~ ${this._n || 0}`; },
+    options: [{ id: 'S', label: 'Salinity' }, { id: 'T', label: 'Temperature' }, { id: 'W', label: 'Vorticity' }],
+    optionLabel: 'Field',
+    view: 'S',
+    panelTitle() { return ({ S: 'Salinity S (total field)', T: 'Temperature T (total field)', W: 'Vorticity \u03c9 (flow structure)' })[this.view]; },
+    getTelemetry(frame) { return `t = ${(frame / 239 * 14).toFixed(1)}  |  \u03c4 = \u03ba_S/\u03ba_T = 0.1  |  768 \u00d7 768  |  grid mean not shown`.replace('  |  grid mean not shown', ''); },
     render(ctx, w, h, frame) {
-      if (frameImg('m10', 0)) {
-        const pos = (frame / 239) * 56;
-        ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, w, h);
-        ctx.fillStyle = '#e2e8f0'; ctx.textAlign = 'center';
-        ctx.font = `700 ${w < 440 ? 10.5 : 12.5}px Inter, sans-serif`;
-        ctx.fillText('Salt fingers: double-diffusive plumes (pseudo-spectral simulation)', w / 2, 17);
-        ctx.save(); ctx.translate(0, 24); drawFrameSeq(ctx, w, h - 24, 'm10', 57, pos, '#000000'); ctx.restore();
-        return;
-      }
-      this.renderSchematic(ctx, w, h, frame);
-    },
-    renderSchematic(ctx, w, h, frame) {
-      const t = frame / 240;
-      const small = w < 440;
-      ctx.fillStyle = '#000000';
-      ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = '#e2e8f0';
-      ctx.textAlign = 'center';
-      ctx.font = `700 ${small ? 10.5 : 12.5}px Inter, sans-serif`;
-      ctx.fillText('Salinity anomaly: double-diffusive salt fingers', w / 2, 17);
-      const bx = 6, by = 26, bw = w - 12, bh = h - 32;
-      if (!this._seed) {
-        let sd = 4242;
-        const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-        this._modes = [];
-        for (let i = 0; i < 26; i++) {
-          this._modes.push({ k: 0.55 + 1.35 * rnd(), ph: rnd() * 6.2832, a: 0.4 + 0.6 * rnd(), kz: 0.05 + 0.14 * rnd(), pz: rnd() * 6.2832, dr: (rnd() - 0.5) * 0.9 });
-        }
-        this._seed = true;
-        this._cv = document.createElement('canvas');
-      }
-      const GW = Math.min(300, Math.max(120, Math.floor(bw / 1.5))), GH = Math.max(90, Math.floor(GW * bh / bw));
-      const cv = this._cv;
-      if (cv.width !== GW || cv.height !== GH) { cv.width = GW; cv.height = GH; }
-      const cx = cv.getContext('2d');
-      const img = cx.createImageData(GW, GH);
-      const Lx = 20 * Math.PI, Lz = 14 * Math.PI;
-      const grow = 1 - Math.exp(-3.2 * t);
-      const reach = 0.04 + 0.46 * Math.sqrt(t);
-      for (let j = 0; j < GH; j++) {
-        const z = (1 - j / (GH - 1)) * Lz;
-        const dz = (z - Lz / 2) / Lz;
-        const env = Math.exp(-Math.pow(dz / reach, 2) * 1.6);
-        const base = -0.5 * Math.tanh(dz / 0.012);
-        for (let i = 0; i < GW; i++) {
-          const x = (i / GW) * Lx;
-          let f = 0;
-          for (const m of this._modes) {
-            f += m.a * Math.cos(m.k * x + m.ph + m.dr * t * 3 + 0.6 * Math.sin(m.kz * z + m.pz + t * 2));
-          }
-          f /= 5.2;
-          const fing = Math.tanh(2.2 * grow * env * f) * 0.5;
-          const v = Math.max(-0.5, Math.min(0.5, (1 - env * grow) * base + fing));
-          const u = v + 0.5;
-          const c = u < 0.5
-            ? [59 + 162 * u * 2, 76 + 145 * u * 2, 192 + 29 * u * 2]
-            : [221 - 41 * (u - 0.5) * 2, 221 - 217 * (u - 0.5) * 2, 221 - 183 * (u - 0.5) * 2];
-          const o = (j * GW + i) * 4;
-          img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
-        }
-      }
-      cx.putImageData(img, 0, 0);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(cv, bx, by, bw, bh);
-      this._n = Math.round(10 * (1 + 0.4 * grow));
-      ctx.strokeStyle = '#475569'; ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = `500 ${small ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
-      ctx.textAlign = 'left';
-      ctx.fillText('warm = salty / sinking   cool = fresh / rising', bx + 4, by + bh - 6);
+      const id = ({ S: 'm10', T: 'm10t', W: 'm10w' })[this.view], n = ({ S: 120, T: 61, W: 61 })[this.view];
+      const barH = 36;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      ctx.save(); drawFrameCrops(ctx, w, h - barH, id, n, frame * (n - 1) / 239, [{ sx: 0, sy: 0, sw: 1, sh: 1 }]); ctx.restore();
+      // colour bar
+      const bw = Math.min(260, w * 0.6), bx = (w - bw) / 2, by = h - barH + 8;
+      const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+      const stops = this.view === 'W' ? ['#053061', '#4393c3', '#f7f7f7', '#d6604d', '#67001f'] : ['#313695', '#74add1', '#ffffbf', '#f46d43', '#a50026'];
+      stops.forEach((c, i) => g.addColorStop(i / 4, c));
+      ctx.fillStyle = g; ctx.fillRect(bx, by, bw, 9); ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 9);
+      ctx.fillStyle = '#0f172a'; ctx.font = '500 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+      const labs = this.view === 'W' ? ['\u2212', '0', '+'] : ['0', '0.5', '1'];
+      ctx.fillText(labs[0], bx, by + 20); ctx.fillText(labs[1], bx + bw / 2, by + 20); ctx.fillText(labs[2], bx + bw, by + 20);
+      ctx.textAlign = 'right'; ctx.fillText(this.view === 'W' ? '\u03c9' : this.view === 'S' ? 'S' : 'T', bx - 6, by + 8);
     }
   },
   {
@@ -8246,89 +7736,108 @@ const MODULES = [
   },
   {
     id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function (Fig. 15)", title: "Parabolic Attractor Streamfunction \u03c8: Benchmark Model", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
-    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
+    getTelemetry: (f) => 'Rendered from the real script \u2022 wavenumber k = ' + (6 + 8 * f / 159).toFixed(1),
     panelTitle() { return 'Parabolic Wave Attractor: Benchmark Model (Maas & Lam, 1995, Fig. 15)'; },
-    render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, 'm16', 14, f / 5, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.6 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
+    render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.6 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
   },
   {
     id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Rigorous Caustic Hydrodynamic Suite: \u03c8, E\u2096, P and \u03c9_y", subtitle: "Four synchronised fields: caustic streamfunction, kinetic energy density, pressure and vorticity in the half-trapezoid.",
-    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/11]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm23', 14, f / 5); }
+    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
+    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm23', 40, f * 39 / 159); }
   },
   {
-    id: 'm24', num: '24', fileName: 'wave_attractor_limit_cycle_professional.py', badge: "Module 24 \u2022 Parabolic Limit Cycle", title: "Wave Attractor Limit Cycle in a Parabolic Channel (\u03c4 = 0.9)", subtitle: "Transient ray web converging onto the limit cycle, with bounce counter.",
-    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/10]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    id: 'm24', num: '24', fileName: 'wave_attractor_limit_cycle_professional.py', badge: "Module 24 \u2022 Parabolic Limit Cycle", title: "Wave Attractor Limit Cycle in a Parabolic Channel (\u03c4 = 0.9)", subtitle: "Transient ray web converging onto the limit cycle. Use the buttons to trace the left characteristic map (launched down-left), the right characteristic map (down-right), or both together.",
+    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/10]', totalFrames: 420, fps: 24,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm24', 14, f / 5); }
-  },
-  {
-    id: 'm29', num: '29', fileName: 'wave_3d_all_surface_views.py', badge: "Module 29 \u2022 All Surface Views (sequential 2\u00d72)", title: "Sequential 2\u00d72 Scenario Sets: Baseline Benchmark and Variations", subtitle: "Phase-by-phase sets of surface and profile views for the pebble scenarios.",
-    aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm29', 14, f / 5); }
-  },
-  {
-    id: 'm30', num: '30', fileName: 'wave_3d_matrix_2x4.py', badge: "Module 30 \u2022 3D Scenario Matrix (2\u00d74)", title: "Unified 2\u00d74 Matrix: Four Pebble Scenarios", subtitle: "Single, twin, delayed and varied-height pebbles with 3D surfaces (top) and 1D profiles (bottom).",
-    aspectClass: 'aspect-[4/3] sm:aspect-[16/8]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm30', 14, f / 5); }
+    options: [{ id: 'left', label: 'Left characteristic map' }, { id: 'right', label: 'Right characteristic map' }, { id: 'both', label: 'Both families' }],
+    optionLabel: 'Trace',
+    view: 'left',
+    panelTitle() { return 'Wave Attractor Limit Cycle in a Parabolic Channel (\u03c4 = 0.9): ' + ({ left: 'left characteristic map', right: 'right characteristic map', both: 'both characteristic families' })[this.view]; },
+    _trace(dirx) {
+      // same algorithm as the Python script: surface reflection, parabolic-wall reflection with the critical-slope rule
+      const tau = 0.9, x0 = 0.23, pts = [[x0, 0]];
+      let x = x0, z = 0, dx = dirx, dz = -1;
+      for (let n = 0; n < 260; n++) {
+        let tS = Infinity, tP = Infinity;
+        if (dz > 0) { const ts = -z / dz; if (ts > 1e-5) { const xs = x + dx * ts; if (xs >= -1 && xs <= 1) tS = ts; } }
+        const a = tau, b2 = 2 * tau * x * dx - dz, c = tau * x * x - tau - z, disc = b2 * b2 - 4 * a * c;
+        if (disc >= 0) { const sq = Math.sqrt(disc); const rs = [(-b2 + sq) / (2 * a), (-b2 - sq) / (2 * a)].filter((r) => r > 1e-5); if (rs.length) tP = Math.min(...rs); }
+        if (tS === Infinity && tP === Infinity) break;
+        if (tS < tP) { x += dx * tS; z = 0; dz = -1; }
+        else { x += dx * tP; z = -tau * (1 - x * x); if (Math.abs(2 * tau * x) > 1) dx = -dx; else dz = -dz; }
+        pts.push([x, z]);
+      }
+      return pts;
+    },
+    getTelemetry(frame) { const n = Math.min(260, Math.floor(this._prog(frame))); return `bounces = ${n}  |  \u03c4 = 0.9  |  launch X0 = 0.23  |  limit cycle reached after ~160 bounces`; },
+    _prog(frame) { return Math.max(0, (frame - 15) * 0.66); },
+    render(ctx, w, h, frame) {
+      this._tr = this._tr || { left: this._trace(-1), right: this._trace(1) };
+      const tau = 0.9, small = w < 440;
+      const padL = small ? 56 : 66, padR = 14, padT = 12, padB = small ? 56 : 62;
+      const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
+      const mx = (v) => x0 + (x1 - x0) * (v + 1.1) / 2.2, my = (v) => y0 + (y1 - y0) * (0.15 - v) / 1.2;
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
+      ctx.fillStyle = '#1e293b'; ctx.font = `500 ${small ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
+      ctx.textAlign = 'center';
+      [-1, -0.5, 0, 0.5, 1].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y1); ctx.lineTo(mx(v), y1 + 4); ctx.stroke(); ctx.fillText(v.toFixed(1), mx(v), y1 + 15); });
+      ctx.textAlign = 'right';
+      [-1, -0.75, -0.5, -0.25, 0].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0 - 4, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(2), x0 - 7, my(v) + 3); });
+      ctx.textAlign = 'center'; ctx.font = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`;
+      ctx.fillText('Stretched horizontal axis (x)', (x0 + x1) / 2, y1 + 30);
+      ctx.save(); ctx.translate(11, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Stretched vertical axis (Z)', 0, 0); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4); ctx.clip();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (let i = 0; i <= 200; i++) { const xv = -1 + i / 100; const px = mx(xv), py = my(-tau * (1 - xv * xv)); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+      ctx.stroke(); ctx.beginPath(); ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0)); ctx.stroke();
+      const prog = this._prog(frame), n0 = Math.floor(prog), fr = prog - n0;
+      const families = this.view === 'both' ? ['left', 'right'] : [this.view];
+      families.forEach((fam, fi) => {
+        const P = this._tr[fam]; if (prog <= 0) return;
+        const tint = this.view === 'both' ? (fam === 'left' ? ['#9a3412', '#c2410c'] : ['#1d4ed8', '#1e40af']) : ['#000000', '#000000'];
+        const last = Math.min(P.length - 1, n0), split = 160;
+        const path = (a, b2) => { ctx.beginPath(); for (let i = a; i <= b2; i++) { const px = mx(P[i][0]), py = my(P[i][1]); if (i === a) ctx.moveTo(px, py); else ctx.lineTo(px, py); } };
+        let ex = P[last][0], ey = P[last][1];
+        if (last < P.length - 1) { ex += (P[last + 1][0] - P[last][0]) * fr; ey += (P[last + 1][1] - P[last][1]) * fr; }
+        ctx.strokeStyle = this.view === 'both' ? tint[0] : '#8b8b8b'; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.7; ctx.setLineDash([4, 3]);
+        path(0, Math.min(last, split));
+        if (last <= split) ctx.lineTo(mx(ex), my(ey));
+        ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+        if (last >= split) { ctx.strokeStyle = tint[1]; ctx.lineWidth = 2; path(split, last); ctx.lineTo(mx(ex), my(ey)); ctx.stroke(); }
+        ctx.fillStyle = tint[1]; ctx.beginPath(); ctx.arc(mx(ex), my(ey), 4.5, 0, 6.2832); ctx.fill();
+      });
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(0.23) - 4, my(0) - 4, 8, 8);
+      ctx.restore();
+      ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.textAlign = 'left'; ctx.fillStyle = '#334155';
+      ctx.fillText('\u25a1 wave source (X0)    - - transient web    \u2014 converged attractor', x0, h - 8);
+    }
   },
   {
     id: 'm32', num: '32', fileName: 'trapezoidal_basin_streamfunction_solutions.py', badge: "Module 32 \u2022 Trapezoidal Streamfunction Solutions", title: "Benchmark vs Caustic Reflection Streamfunction in the Trapezoidal Basin", subtitle: "Figures 3 and 4: forcing f(x) over a varying wavenumber with the benchmark and caustic streamfunction solutions.",
-    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm32', 14, f / 5); }
-  },
-  {
-    id: 'm33', num: '33', fileName: 'salt_fingers_v1.py', badge: "Module 33 \u2022 Salt Fingers (early version)", title: "Salt Fingers: Version 1 (384 \u00d7 256, hyperviscosity filter)", subtitle: "Archived early solver, kept in full. Run it locally to render the MP4.",
-    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Stern, M. E. (1960). The salt-fountain and thermohaline convection. Tellus, 12(2), 172\u2013175.", "Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm33', 14, f / 5); }
-  },
-  {
-    id: 'm34', num: '34', fileName: 'salt_temperature_salinity_profile.py', badge: "Module 34 \u2022 Temperature & Salinity Profile", title: "Salt Fingers with Temperature and Salinity Profile Panels", subtitle: "Archived contour-animation version with profile panels.",
-    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Stern, M. E. (1960). The salt-fountain and thermohaline convection. Tellus, 12(2), 172\u2013175.", "Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm34', 14, f / 5); }
-  },
-  {
-    id: 'm36', num: '36', fileName: 'salt_finger_simulations.py', badge: "Module 36 \u2022 Salt Fingers V5 Solver", title: "Salt Fingers: Version 5 Solver (1280 \u00d7 1024, Ra = 1.2\u00d710\u2075)", subtitle: "The V5 benchmark solver (Ra = 1.2\u00d710\u2075, inferno palette). Preview frames are from a reduced 384 \u00d7 192 domain of the same script; the full 1280 \u00d7 1024 run needs a GPU.",
-    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
-    references: ["Stern, M. E. (1960). The salt-fountain and thermohaline convection. Tellus, 12(2), 172\u2013175.", "Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm36', 14, f / 5); }
+    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
+    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm32', 40, f * 39 / 159); }
   },
   {
     id: 'm37', num: '37', fileName: 'wave_attractor_convergence_landscape.py', badge: "Module 37 \u2022 Convergence Landscape (300 \u00d7 300)", title: "Convergence Landscape: Fast 300 \u00d7 300 Version", subtitle: "Archived 300\u00d7300 convergence-landscape script with a scanning ray; the 750\u00d7750 version drives Module 05.",
-    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm37', 14, f / 5); }
+    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
+    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm37', 40, f * 39 / 159); }
   },
   {
     id: 'm38', num: '38', fileName: 'wave_attractor_glitch_fixing.py', badge: "Module 38 \u2022 Eight-Panel Convergence Matrix", title: "Eight-Panel Multi-Grid Convergence Script", subtitle: "Archived 8-panel version (the glitch-fixing script), kept in full.",
-    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/9]', totalFrames: 70, fps: 18, kind: 'frames', frameCount: 14,
+    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
-    getTelemetry: (f) => 'Rendered from the real script • frame ' + (Math.floor(f / 5) + 1) + ' / 14',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm38', 14, f / 5); }
+    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
+    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm38', 40, f * 39 / 159); }
   },
-  {
-    id: 'm39', num: '39', fileName: 'crisp_salt_fingers_comparison_v26.py', badge: "Module 39 \u2022 Salt Fingers v26 (archive)", title: "Salt Fingers v26: Side-by-Side Comparison Script", subtitle: "Archived v26 comparison script (1024 \u00d7 768, Ra = 8\u00d710\u2074). Needs a GPU-class run to be useful, so it is kept as source only.",
-    aspectClass: 'aspect-[4/2.2] sm:aspect-[16/6]', totalFrames: 2, fps: 1, kind: 'archive',
-    references: ["Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press."],
-    getTelemetry: () => 'Archived script \u2022 source only',
-    render(ctx, w, h) { drawArchiveCard(ctx, w, h, 'crisp_salt_fingers_comparison_v26.py'); }
-  }
 ];
 
 function drawArchiveCard(ctx, w, h, name) {
@@ -8404,8 +7913,8 @@ function drawFrameCrops(ctx, w, h, id, n, pos, regions) {
 }
 const SECTIONS = [
   { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm23', 'm24', 'm32', 'm37', 'm38'] },
-  { key: 'waves', label: 'Water Waves', ids: ['m06', 'm07', 'm08', 'm29', 'm30'] },
-  { key: 'double', label: 'Double Diffusion', ids: ['m10', 'm33', 'm34', 'm36', 'm39'] },
+  { key: 'waves', label: 'Water Waves', ids: ['m06', 'm07'] },
+  { key: 'double', label: 'Double Diffusion', ids: ['m10'] },
   { key: 'bh', label: 'Black Holes', ids: ['m09'] },
   { key: 'quantum', label: 'Quantum Computation', ids: ['m13'] },
   { key: 'speech', label: 'Speech & AI', ids: ['m11'] }
