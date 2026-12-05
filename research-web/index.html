@@ -1190,519 +1190,6 @@
        * C. COMPLETE PYTHON SOURCE SCRIPTS FOR ALL 9 MODULES
        * ------------------------------------------------------------------- */
       const PYTHON_SOURCES = {
-        m37: `# NOTE: two small fixes versus the pasted original: colorbar(..., ax=ax1) and ray_lines use plot(...)[0], so the script runs on current Matplotlib.
-# Author: Waqas Rasul
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-
-def run_perfect_nature_replication_simulation():
-    print("Pre-calculating high-resolution mathematical fanning landscape...")
-
-    # 1. Coordinate Grid Setup matching Figure 2 Space
-    res_d, res_tau = 300, 300
-    d_axis = np.linspace(-1.0, 1.0, res_d)
-    tau_axis = np.linspace(0.05, 6.0, res_tau)
-    D, T = np.meshgrid(d_axis, tau_axis)
-
-    # 2. Vectorized Physical Ray Tracer to compute True Lyapunov Exponent
-    X = np.zeros_like(D)
-    Z = np.zeros_like(D)
-    DX = np.ones_like(D)
-    DZ = -np.ones_like(D)
-    log_derivatives = np.zeros_like(D)
-    s_w = T / (1.0 - D)
-
-    for _ in range(60):
-        t_s = np.where(DZ > 0, -Z / DZ, np.inf)
-        t_b = np.where(DZ < 0, (-T - Z) / DZ, np.inf)
-        t_l = np.where(DX < 0, (-1.0 - X) / DX, np.inf)
-        denom = DZ - s_w * DX
-        t_sl = np.where(np.abs(denom) > 1e-5, (s_w * (X - 1.0) - Z) / denom, np.inf)
-        t_sl = np.where(t_sl > 1e-4, t_sl, np.inf)
-
-        t_hit = np.minimum(np.minimum(t_s, t_b), np.minimum(t_l, t_sl))
-        X = X + DX * t_hit
-        Z = Z + DZ * t_hit
-
-        hit_s = (t_hit == t_s) & (t_s < np.inf)
-        hit_b = (t_hit == t_b) & (t_b < np.inf)
-        hit_l = (t_hit == t_l) & (t_l < np.inf)
-        hit_sl = (t_hit == t_sl) & (t_sl < np.inf)
-
-        DZ = np.where(hit_s | hit_b, -DZ, DZ)
-        DX = np.where(hit_l, -DX, DX)
-
-        s_in = DZ / DX
-        gamma = np.abs((s_w - s_in) / (s_w + s_in))
-        log_derivatives += np.where(hit_sl, np.log(gamma + 1e-12), 0.0)
-        DX = np.where(hit_sl, -DX, DX)
-
-    lyapunov_grid = np.log10(np.abs(log_derivatives / 60.0) + 1e-10)
-    lyapunov_grid = np.clip(lyapunov_grid, -10.0, 0.0)
-
-    # Mask subcritical corner to keep it pure clear white
-    subcritical_mask = T < (1.0 - D)
-    masked_lyapunov = np.ma.masked_where(subcritical_mask, lyapunov_grid)
-
-    # 3. Restored Original Dynamic Ray-Tracing Simulation Engine (Right Panel)
-    def trace_ray_bundle(tau_val, x_start_points):
-        bundle_paths = []
-        d_fixed = 0.0
-        slope_k = tau_val / (1.0 - d_fixed)
-
-        for x0 in x_start_points:
-            x, z = x0, 0.0
-            dx, dz = 1.0, -1.0
-            path = [(x, z)]
-
-            for _ in range(120):
-                t_opts = {}
-                if dz > 0:
-                    t_s = -z / dz
-                    if t_s > 1e-4:
-                        x_s = x + dx * t_s
-                        if -1.0 <= x_s <= 1.0: t_opts[t_s] = ('s', x_s, 0.0)
-                if dx < 0:
-                    t_l = (-1.0 - x) / dx
-                    if t_l > 1e-4:
-                        z_l = z + dz * t_l
-                        if -tau_val <= z_l <= 0.0: t_opts[t_l] = ('l', -1.0, z_l)
-                if dz < 0:
-                    t_b = (-tau_val - z) / dz
-                    if t_b > 1e-4:
-                        x_b = x + dx * t_b
-                        if -1.0 <= x_b <= d_fixed: t_opts[t_b] = ('b', x_b, -tau_val)
-
-                denom = (dz - slope_k * dx)
-                if abs(denom) > 1e-5:
-                    t_sl = (slope_k * (x - 1.0) - z) / denom
-                    if t_sl > 1e-4:
-                        x_sl = x + dx * t_sl
-                        z_sl = z + dz * t_sl
-                        if d_fixed <= x_sl <= 1.0 and -tau_val <= z_sl <= 0.0:
-                            t_opts[t_sl] = ('sl', x_sl, z_sl)
-
-                if not t_opts: break
-                t_hit = min(t_opts.keys())
-                b_hit, x, z = t_opts[t_hit]
-                path.append((x, z))
-
-                if b_hit in ['s', 'b']: dz = -dz
-                elif b_hit == 'l': dx = -dx
-                elif b_hit == 'sl': dx, dz = -dx, -dz
-            bundle_paths.append(np.array(path))
-        return bundle_paths
-
-    # 4. Canvas Configuration Setup
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6.5), dpi=150)
-
-    # Left Plot Setup
-    blank_grid = np.full_like(masked_lyapunov, np.nan)
-    img_plot = ax1.imshow(blank_grid, extent=[-1.0, 1.0, 0.0, 6.0], origin='lower',
-                          cmap='bone', vmin=-10, vmax=0, aspect='auto')
-
-    cbar = fig.colorbar(img_plot, ax=ax1, orientation='vertical', pad=0.05, shrink=0.85)
-    cbar.set_label(r'$\\log_{10}(-\\lambda)$', fontsize=11, labelpad=10)
-    cbar.set_ticks(list(range(-10, 1)))
-
-    ax1.plot(d_axis, 1.0 - d_axis, 'k--', lw=1.3, alpha=0.6, label=r'$\\tau = 1 - d$')
-
-    ax1.set_xlim(-1.0, 1.0)
-    ax1.set_ylim(0.0, 6.0)
-    ax1.set_xlabel(r'$d$', fontsize=13)
-    ax1.set_ylabel(r'$\\tau$', fontsize=13, rotation=0, labelpad=12)
-    ax1.set_title("1. Physical Convergence Landscape [Figure 2]", fontsize=11, weight='bold')
-
-    # Text coordinates finely shifted away from boundary line overlaps
-    label_configs = {
-        'corner': {'pos': (-0.5, 0.3),  'tau_trigger': 0.4, 'text': 'corner', 'ha': 'center'},
-        '(1,1)':  {'pos': (0.0, 1.5),   'tau_trigger': 1.6, 'text': '(1,1)',  'ha': 'center'},
-        '(2,1)':  {'pos': (0.29, 0.85), 'tau_trigger': 0.9, 'text': '(2,1)',  'ha': 'center'},  # Shifted right
-        '(3,1)':  {'pos': (0.58, 0.54), 'tau_trigger': 0.6, 'text': '(3,1)',  'ha': 'center'},  # Moved up
-        '(2,3)':  {'pos': (-0.35, 2.15), 'tau_trigger': 2.2, 'text': '(2,3)', 'ha': 'center'},
-        '(1,2)':  {'pos': (0.98, 4.06), 'tau_trigger': 4.1, 'text': '(1,2)',  'ha': 'right'},
-        '(1,3)':  {'pos': (-0.45, 3.55), 'tau_trigger': 3.6, 'text': '(1,3)', 'ha': 'center'}
-    }
-
-    text_handles = {}
-    for name, config in label_configs.items():
-        text_handles[name] = ax1.text(config['pos'][0], config['pos'][1], config['text'],
-                                      fontsize=9,
-                                      weight='bold', ha=config['ha'], va='center',
-                                      alpha=0.0,
-                                      clip_on=False)
-
-    # Right Plot Setup
-    surface_line, = ax2.plot([-1.0, 1.0], [0.0, 0.0], 'k-', lw=2.5, zorder=5)
-    bot_line,     = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
-    slope_line,   = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
-    left_line,    = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
-
-    ray_colors = ['#FF3B30', '#007AFF', '#34C759']
-    ray_lines = [ax2.plot([], [], color=c, lw=1.5, alpha=0.9, zorder=4)[0] for c in ray_colors]
-
-    ax2.set_xlim(-1.1, 1.1)
-    ax2.set_xlabel(r'$x$ Coordinate Space', fontsize=11)
-    ax2.set_ylabel(r'$z$ Coordinate Space', fontsize=11)
-    ax2.set_title("2. Synchronized Physical Fluid Ray Solver", fontsize=11, weight='bold')
-    ax2.grid(True, linestyle=':', alpha=0.3)
-
-    plt.tight_layout()
-
-    # 5. Connected Frame Update Loop
-    def update(frame):
-        current_tau = tau_axis[frame]
-
-        reveal_matrix = np.copy(masked_lyapunov)
-        reveal_matrix[frame+1:, :] = np.ma.masked
-        img_plot.set_data(reveal_matrix)
-
-        for name, config in label_configs.items():
-            if current_tau >= config['tau_trigger']:
-                text_handles[name].set_alpha(1.0)
-
-        ax2.set_ylim(-current_tau - 0.2, 0.2)
-        left_line.set_data([-1.0, -1.0], [-current_tau, 0.0])
-        bot_line.set_data([-1.0, 0.0], [-current_tau, -current_tau])
-        slope_line.set_data([0.0, 1.0], [-current_tau, 0.0])
-
-        x_origins = [-0.35, -0.40, -0.45]
-        paths = trace_ray_bundle(current_tau, x_origins)
-        for line, path in zip(ray_lines, paths):
-            line.set_data(path[:, 0], path[:, 1])
-
-        return [img_plot, left_line, bot_line, slope_line] + ray_lines + list(text_handles.values())
-
-    print("Compiling split-screen simulation timeline...")
-    ani = animation.FuncAnimation(fig, update, frames=len(tau_axis), interval=35, blit=False)
-    ani.save('wave_attractor_coupled_reveal.mp4', writer='ffmpeg', fps=28, dpi=150)
-    print("Video loop successfully exported as 'wave_attractor_coupled_reveal.mp4'!")
-
-if __name__ == "__main__":
-    run_perfect_nature_replication_simulation()
-`,
-        m38: `# Author: Waqas Rasul
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-
-def run_perfect_nature_replication_simulation():
-    print("Pre-calculating ultra-dense 750x750 convergence matrix...")
-
-    # 1. Grid Definition
-    res_d, res_tau = 750, 750
-    d_axis = np.linspace(-1.0, 1.0, res_d)
-    tau_axis = np.linspace(0.05, 6.0, res_tau)
-    D, T = np.meshgrid(d_axis, tau_axis)
-
-    # Lyapunov Core Pre-calculations
-    X = np.zeros_like(D)
-    Z = np.zeros_like(D)
-    DX = np.ones_like(D)
-    DZ = -np.ones_like(D)
-    log_derivatives = np.zeros_like(D)
-    s_w = T / (1.0 - D + 1e-9)
-
-    for _ in range(50):
-        t_s = np.where(DZ > 0, -Z / DZ, np.inf)
-        t_b = np.where(DZ < 0, (-T - Z) / DZ, np.inf)
-        t_l = np.where(DX < 0, (-1.0 - X) / DX, np.inf)
-        denom = DZ - s_w * DX
-        t_sl = np.where(np.abs(denom) > 1e-5, (s_w * (X - 1.0) - Z) / denom, np.inf)
-        t_sl = np.where(t_sl > 1e-4, t_sl, np.inf)
-        t_hit = np.minimum(np.minimum(t_s, t_b), np.minimum(t_l, t_sl))
-        X = X + DX * t_hit
-        Z = Z + DZ * t_hit
-        hit_s = (t_hit == t_s) & (t_s < np.inf)
-        hit_b = (t_hit == t_b) & (t_b < np.inf)
-        hit_l = (t_hit == t_l) & (t_l < np.inf)
-        hit_sl = (t_hit == t_sl) & (t_sl < np.inf)
-        DZ = np.where(hit_s | hit_b, -DZ, DZ)
-        DX = np.where(hit_l, -DX, DX)
-        s_in = DZ / DX
-        gamma = np.abs((s_w - s_in) / (s_w + s_in + 1e-9))
-        log_derivatives += np.where(hit_sl, np.log(gamma + 1e-12), 0.0)
-        DX = np.where(hit_sl, -DX, DX)
-
-    lyapunov_grid = np.log10(np.abs(log_derivatives / 50.0) + 1e-10)
-    lyapunov_grid = np.clip(lyapunov_grid, -10.0, 0.0)
-    subcritical_mask = T < (1.0 - D)
-    masked_lyapunov = np.ma.masked_where(subcritical_mask, lyapunov_grid)
-    live_display_grid = np.full_like(masked_lyapunov, np.nan)
-
-    # 2. Fluid Ray Solvers
-    def trace_ray_bundle(tau_val, x_start_points):
-        bundle_paths = []
-        d_fixed = 0.0
-        slope_k = tau_val / (1.0 - d_fixed) if tau_val > 0 else 0.0
-        for x0 in x_start_points:
-            x, z = x0, 0.0
-            dx, dz = 1.0, -1.0
-            path = [(x, z)]
-            for _ in range(120):
-                t_opts = {}
-                if dz > 0:
-                    t_s = -z / dz
-                    if t_s > 1e-4:
-                        x_s = x + dx * t_s
-                        if -1.0 <= x_s <= 1.0: t_opts[t_s] = ('s', x_s, 0.0)
-                if dx < 0:
-                    t_l = (-1.0 - x) / dx
-                    if t_l > 1e-4:
-                        z_l = z + dz * t_l
-                        if -tau_val <= z_l <= 0.0: t_opts[t_l] = ('l', -1.0, z_l)
-                if dz < 0:
-                    t_b = (-tau_val - z) / dz
-                    if t_b > 1e-4:
-                        x_b = x + dx * t_b
-                        if -1.0 <= x_b <= d_fixed: t_opts[t_b] = ('b', x_b, -tau_val)
-                denom_val = (dz - slope_k * dx)
-                if abs(denom_val) > 1e-5:
-                    t_sl = (slope_k * (x - 1.0) - z) / denom_val
-                    if t_sl > 1e-4:
-                        x_sl = x + dx * t_sl
-                        z_sl = z + dz * t_sl
-                        if d_fixed <= x_sl <= 1.0 and -tau_val <= z_sl <= 0.0:
-                            t_opts[t_sl] = ('sl', x_sl, z_sl)
-                if not t_opts: break
-                t_hit = min(t_opts.keys())
-                b_hit, x, z = t_opts[t_hit]
-                path.append((x, z))
-                if b_hit in ['s', 'b']: dz = -dz
-                elif b_hit == 'l': dx = -dx
-                elif b_hit == 'sl': dx, dz = -dx, -dz
-            bundle_paths.append(np.array(path))
-        return bundle_paths
-
-    def trace_ray_bundle_points(d_val, tau_val, x_start_points, max_bounces=120):
-        bundle_paths = []
-        slope_k = tau_val / (1.0 - d_val) if tau_val > 0 else 0.0
-        for x0 in x_start_points:
-            x, z = x0, 0.0
-            dx, dz = 1.0, -1.0
-            path = [(x, z)]
-            for _ in range(max_bounces):
-                t_opts = {}
-                if dz > 0:
-                    t_s = -z / dz
-                    if t_s > 1e-4:
-                        x_s = x + dx * t_s
-                        if -1.0 <= x_s <= 1.0: t_opts[t_s] = ('s', x_s, 0.0)
-                if dx < 0:
-                    t_l = (-1.0 - x) / dx
-                    if t_l > 1e-4:
-                        z_l = z + dz * t_l
-                        if -tau_val <= z_l <= 0.0: t_opts[t_l] = ('l', -1.0, z_l)
-                if dz < 0:
-                    t_b = (-tau_val - z) / dz
-                    if t_b > 1e-4:
-                        x_b = x + dx * t_b
-                        if -1.0 <= x_b <= d_val: t_opts[t_b] = ('b', x_b, -tau_val)
-                denom_val = (dz - slope_k * dx)
-                if abs(denom_val) > 1e-5:
-                    t_sl = (slope_k * (x - 1.0) - z) / denom_val
-                    if t_sl > 1e-4:
-                        x_sl = x + dx * t_sl
-                        z_sl = z + dz * t_sl
-                        if d_val <= x_sl <= 1.0 and -tau_val <= z_sl <= 0.0:
-                            t_opts[t_sl] = ('sl', x_sl, z_sl)
-                if not t_opts: break
-                t_hit = min(t_opts.keys())
-                b_hit, x, z = t_opts[t_hit]
-                path.append((x, z))
-                if b_hit in ['s', 'b']: dz = -dz
-                elif b_hit == 'l': dx = -dx
-                elif b_hit == 'sl': dx, dz = -dx, -dz
-            bundle_paths.append(np.array(path))
-        return bundle_paths
-
-    # 3. Canvas Configuration Setup
-    fig = plt.figure(figsize=(20, 16), dpi=150)
-    # wspace raised to 0.8 to create separation between plots and clear colorbar labels
-    gs = fig.add_gridspec(4, 6, height_ratios=[1.0, 1.0, 1.0, 1.0], hspace=0.4, wspace=0.8)
-    ax1 = fig.add_subplot(gs[0:2, 1:3])
-    ax2 = fig.add_subplot(gs[0:2, 3:5])
-
-    img_plot = ax1.imshow(live_display_grid, extent=[-1.0, 1.0, 0.0, 6.0], origin='lower',
-                          cmap='bone', vmin=-10, vmax=0, aspect='auto',
-                          interpolation='bilinear')
-    cbar = fig.colorbar(img_plot, ax=ax1, orientation='vertical', pad=0.04, shrink=0.8)
-    cbar.set_label(r'$\\log_{10}(-\\lambda)$', fontsize=10, labelpad=8)
-    ax1.plot(d_axis, 1.0 - d_axis, 'k--', lw=1.3, alpha=0.6)
-    laser_dot, = ax1.plot([], [], color='#FF3B30', marker='o', markersize=8, zorder=10)
-    ax1.set_xlim(-1.0, 1.0)
-    ax1.set_ylim(0.0, 6.0)
-    ax1.set_xlabel(r'$d$', fontsize=11)
-    ax1.set_ylabel(r'$\\tau$', fontsize=11, rotation=0, labelpad=10)
-    ax1.set_title("1. Master Convergence Landscape [Figure 2]", fontsize=12, weight='bold')
-
-    ax2.plot([-1.0, 1.0], [0.0, 0.0], 'k-', lw=2.5, zorder=5)
-    bot_line, = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
-    slope_line, = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
-    left_line, = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
-    x_origins = [-0.35, -0.40, -0.45]
-    ray_lines = [ax2.plot([], [], color='k', linestyle='--', lw=1.5, alpha=0.9, zorder=4)[0] for _ in range(3)]
-    ax2.set_xlim(-1.1, 1.1)
-    ax2.grid(True, linestyle=':', alpha=0.3)
-    ax2.set_xlabel(r'$x$ Coordinate Space', fontsize=11)
-    ax2.set_ylabel(r'$z$ Coordinate Space', fontsize=11)
-    ax2.set_title("2. Synchronized Physical Fluid Ray Solver", fontsize=12, weight='bold')
-
-    window_targets = [
-        ["(1,1) Primary Window", (0.0, 1.5)],
-        ["(2,1) Twin Basin", (0.29, 0.85)],
-        [r"(3,1) Triple Loop", (0.58, 0.54)],
-        ["(2,3) High-Order Sync", (-0.35, 2.15)],
-        ["(1,3) Harmonic Window", (-0.45, 3.55)],
-        ["(1,2) Edge Attractor", (0.98, 4.06)]
-    ]
-
-    split_idx = 30
-    total_steps = 75
-    all_sub_ray_data = []
-    transient_lines_flat = []
-    attractor_lines_flat = []
-    sub_dots_flat = []
-    counter_texts = []
-
-    for idx, (title, (d_val, tau_val)) in enumerate(window_targets):
-        row_pos = 2 if idx < 3 else 3
-        col_pos = (idx % 3) * 2
-        ax_sub = fig.add_subplot(gs[row_pos, col_pos:col_pos+2])
-        ax_sub.set_aspect('auto')
-
-        ax_sub.plot([-1.0, 1.0], [0.0, 0.0], 'k-', lw=2.0, zorder=5)
-        ax_sub.plot([-1.0, -1.0], [-1.0, 0.0], 'k-', lw=2.0, zorder=5)
-        ax_sub.plot([-1.0, d_val], [-1.0, -1.0], 'k-', lw=2.0, zorder=5)
-        ax_sub.plot([d_val, 1.0], [-1.0, 0.0], 'k-', lw=2.0, zorder=5)
-
-        sub_bundles = trace_ray_bundle_points(d_val, tau_val, x_origins, max_bounces=total_steps+5)
-        normalized_sub_bundles = []
-        for path in sub_bundles:
-            norm_path = path.copy()
-            if tau_val != 0:
-                norm_path[:, 1] = path[:, 1] / tau_val
-            normalized_sub_bundles.append(norm_path)
-        all_sub_ray_data.append(normalized_sub_bundles)
-
-        panel_transient = []
-        panel_attractor = []
-        panel_dots = []
-        for x0 in x_origins:
-            t_line, = ax_sub.plot([], [], color='#777777', lw=0.8, linestyle='--', alpha=0.6, zorder=3)
-            a_line, = ax_sub.plot([], [], color='#000000', lw=1.8, linestyle='-', zorder=4)
-            dot, = ax_sub.plot([], [], 'o', color='#FF3B30', markersize=4.0, zorder=6)
-            ax_sub.plot([x0], [0.0], 's', color='#000000', markersize=4,
-                        fillstyle='none', markeredgewidth=1.0, zorder=5)
-            panel_transient.append(t_line)
-            panel_attractor.append(a_line)
-            panel_dots.append(dot)
-
-        txt = ax_sub.text(-1.0, 0.04, "Bounces: 0", fontsize=9, fontfamily='serif',
-                          fontweight='bold', va='bottom', ha='left', zorder=6)
-        transient_lines_flat.append(panel_transient)
-        attractor_lines_flat.append(panel_attractor)
-        sub_dots_flat.append(panel_dots)
-        counter_texts.append(txt)
-
-        ax_sub.set_xlim(-1.1, 1.1)
-        ax_sub.set_ylim(-1.1, 0.15)
-        ax_sub.set_xlabel('Norm $x$', fontsize=8)
-        ax_sub.set_ylabel('Norm $z$', fontsize=8)
-        ax_sub.set_title(f"{title} (d={d_val})", fontsize=10, weight='bold', pad=15)
-        ax_sub.grid(True, linestyle=':', alpha=0.3)
-
-    label_configs = {
-        'corner': {'pos': (-0.5, 0.3), 'tau_trigger': 0.4, 'text': 'corner', 'ha': 'center'},
-        '(3,1)': {'pos': (0.58, 0.54), 'tau_trigger': 0.6, 'text': '(3,1)', 'ha': 'center'},
-        '(2,1)': {'pos': (0.29, 0.85), 'tau_trigger': 0.9, 'text': '(2,1)', 'ha': 'center'},
-        '(1,1)': {'pos': (0.0, 1.5), 'tau_trigger': 1.6, 'text': '(1,1)', 'ha': 'center'},
-        '(2,3)': {'pos': (-0.35, 2.15), 'tau_trigger': 2.2, 'text': '(2,3)', 'ha': 'center'},
-        '(1,3)': {'pos': (-0.45, 3.55), 'tau_trigger': 3.6, 'text': '(1,3)', 'ha': 'center'},
-        '(1,2)': {'pos': (0.98, 4.06), 'tau_trigger': 4.1, 'text': '(1,2)', 'ha': 'right'}
-    }
-    text_handles_master = {}
-    for name, config in label_configs.items():
-        text_handles_master[name] = ax1.text(config['pos'][0], config['pos'][1], config['text'],
-                                             fontsize=9, weight='bold',
-                                             ha=config['ha'], va='center', alpha=0.0)
-    text_handles_master['corner'].set_alpha(1.0)
-
-    laser_path_d = []
-    laser_path_tau = []
-    sweep_tau_axis = np.linspace(0.05, 6.0, 220)
-    sweep_d_axis = np.linspace(-1.0, 1.0, 220)
-    for t_idx, tau_val in enumerate(sweep_tau_axis):
-        valid_d = sweep_d_axis[sweep_d_axis >= (1.0 - tau_val)]
-        if len(valid_d) == 0: continue
-        d_sweep = valid_d if t_idx % 2 == 0 else valid_d[::-1]
-        for d_val in d_sweep:
-            laser_path_d.append(d_val)
-            laser_path_tau.append(tau_val)
-
-    total_frames = len(laser_path_d)
-    frame_stride = 165
-    master_frames_range = range(0, total_frames, frame_stride)
-
-    def update(f_idx):
-        m_frame = master_frames_range[f_idx]
-        p_d = laser_path_d[m_frame]
-        p_tau = laser_path_tau[m_frame]
-
-        laser_dot.set_data([p_d], [p_tau])
-        reveal_mask = (T <= p_tau)
-        live_display_grid[reveal_mask] = masked_lyapunov[reveal_mask]
-        img_plot.set_data(live_display_grid)
-
-        for name_lbl, config_lbl in label_configs.items():
-            if p_tau >= config_lbl['tau_trigger']:
-                text_handles_master[name_lbl].set_alpha(1.0)
-
-        ax2.set_ylim(-p_tau - 0.2, 0.2)
-        left_line.set_data([-1.0, -1.0], [-p_tau, 0.0])
-        bot_line.set_data([-1.0, 0.0], [-p_tau, -p_tau])
-        slope_line.set_data([0.0, 1.0], [-p_tau, 0.0])
-
-        paths_master = trace_ray_bundle(p_tau, x_origins)
-        for line, path in zip(ray_lines, paths_master):
-            line.set_data(path[:, 0], path[:, 1])
-
-        sub_step = int((f_idx / float(len(master_frames_range) - 1)) * (total_steps - 1))
-
-        for p_idx in range(len(window_targets)):
-            bundles = all_sub_ray_data[p_idx]
-            t_lines = transient_lines_flat[p_idx]
-            a_lines = attractor_lines_flat[p_idx]
-            dots = sub_dots_flat[p_idx]
-            txt_obj = counter_texts[p_idx]
-
-            for r_idx, path in enumerate(bundles):
-                step_limit = min(sub_step, len(path) - 1)
-                transient_split = min(split_idx, step_limit)
-                t_lines[r_idx].set_data(path[:transient_split + 1, 0], path[:transient_split + 1, 1])
-                if step_limit > split_idx:
-                    a_lines[r_idx].set_data(path[split_idx:step_limit + 1, 0], path[split_idx:step_limit + 1, 1])
-                else:
-                    a_lines[r_idx].set_data([], [])
-                dots[r_idx].set_data([path[step_limit, 0]], [path[step_limit, 1]])
-            txt_obj.set_text(f"Bounces: {sub_step}")
-
-        return ([img_plot, laser_dot, left_line, bot_line, slope_line] + ray_lines +
-                list(text_handles_master.values()) +
-                [line for panel in transient_lines_flat for line in panel] +
-                [line for panel in attractor_lines_flat for line in panel] +
-                [dot for panel in sub_dots_flat for dot in panel] + counter_texts)
-
-    print("Compiling centered 8-panel multi-grid simulation matrix timeline...")
-    ani = animation.FuncAnimation(fig, update, frames=len(master_frames_range),
-                                  interval=110, blit=False)
-    ani.save('wave_attractor_coupled_reveal.mp4', writer='ffmpeg', fps=10, dpi=150)
-    print("Unified multi-grid simulation video exported as 'wave_attractor_coupled_reveal.mp4'!")
-
-if __name__ == "__main__":
-    run_perfect_nature_replication_simulation()
-`,
         m32: `# =============================================================================
 # ULTIMATE RIGOROUS WAVE ATTRACTOR ANIMATION SCRIPT (PERFECTLY ALIGNED)
 # Features: Mathematically Locked X-Axis Alignment, Tiny Gap Between f(x) &
@@ -2588,188 +2075,6 @@ subprocess.run(cmd, check=True)
 shutil.rmtree("temp_frames")
 print(f"[SUCCESS] Video compiled successfully: {output_filename}", flush=True)
 `,
-        m24: `# =============================================================================
-# WAVE ATTRACTOR SIMULATION ENGINE: Figure 10
-# =============================================================================
-# Author: Waqas Rasul
-# Date: October 2026
-# Project: 10-Year Decadal Hydrodynamics Synthesis Study
-# Reference: Maas, L.R.M. (2005) "Wave Attractors: Linear Yet Nonlinear"
-# International Journal of Bifurcation and Chaos, 15(9), 2757-2782.
-# Description: Generates a high-definition monochrome MP4 video file
-# modeling geometric wave-focusing and critical slope
-# reflection properties in a parabolic stratified channel.
-# =============================================================================
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-
-# --- Clean, Minimalist Layout Setup ---
-plt.rcParams.update({
-    "text.usetex": False,         # Avoids external system LaTeX dependencies
-    "font.family": "sans-serif",  # Uses standard system fonts to prevent crashes
-    "mathtext.fontset": "stix",   # High-quality academic math symbols style
-    "font.size": 11,
-    "axes.labelsize": 12,
-    "axes.titlesize": 12,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "legend.fontsize": 10
-})
-
-# --- Core Simulation Configuration ---
-tau = 0.9         # Virtual depth parameter from Figure 10
-total_steps = 260 # Total step count to let the dense web fully unfold
-
-# Initial conditions (Launch from the surface, shooting down-left)
-x_start, z_start = 0.23, 0.0
-x, z = x_start, z_start
-dx, dz = -1.0, -1.0
-
-x_coords = [x]
-z_coords = [z]
-
-# --- Pre-calculate Ray Vectors ---
-for _ in range(total_steps):
-    t_surface = float('inf')
-    t_parabola = float('inf')
-
-    if dz > 0:
-        t_s = -z / dz
-        if t_s > 1e-5:
-            x_s = x + dx * t_s
-            if -1.0 <= x_s <= 1.0:
-                t_surface = t_s
-
-    a_q = tau
-    b_q = 2.0 * tau * x * dx - dz
-    c_q = tau * (x**2) - tau - z
-
-    discriminant = b_q**2 - 4 * a_q * c_q
-    if discriminant >= 0:
-        r1 = (-b_q + np.sqrt(discriminant)) / (2 * a_q)
-        r2 = (-b_q - np.sqrt(discriminant)) / (2 * a_q)
-
-        valid_roots = [r for r in [r1, r2] if r > 1e-5]
-        if valid_roots:
-            t_parabola = min(valid_roots)
-
-    if t_surface == float('inf') and t_parabola == float('inf'):
-        break
-
-    if t_surface < t_parabola:
-        x = x + dx * t_surface
-        z = 0.0
-        dz = -1.0
-    else:
-        x = x + dx * t_parabola
-        z = -tau * (1.0 - x**2)
-        local_slope = 2.0 * tau * x
-
-        if abs(local_slope) > 1.0:
-            dx = -dx
-        else:
-            dz = -dz
-
-    x_coords.append(x)
-    z_coords.append(z)
-
-# --- Monochrome Animation Engine Setup ---
-fig, ax = plt.subplots(figsize=(8, 5.5))
-
-X_p = np.linspace(-1, 1, 500)
-Z_p = -tau * (1 - X_p**2)
-
-# Bold solid black boundaries
-ax.plot(X_p, Z_p, color='#000000', lw=2.5, zorder=4, label='_nolegend_')
-ax.plot([-1, 1], [0, 0], color='#000000', lw=2.5, zorder=4, label='_nolegend_')
-
-# High-contrast line styling with LaTeX formatted labels
-transient_line, = ax.plot([], [], color='#999999', lw=0.7, linestyle='--', alpha=0.6,
-                          label=r'Transient rays web')
-attractor_line, = ax.plot([], [], color='#000000', lw=1.8,
-                          label=r'Converged attractor limit cycle ($X_\\infty$)')
-lead_dot, = ax.plot([], [], 'o', color='#000000', markersize=6, zorder=5)
-
-# Visual marker at the exact injection origin point
-start_marker, = ax.plot([], [], 's', color='#000000', markersize=7,
-                        fillstyle='none', markeredgewidth=1.5, zorder=6,
-                        label=r'Wave source ($X_0$)')
-
-# Academic Text Elements for Counter (Using explicit serif tracking)
-counter_text = ax.text(-1.0, 0.05, "", fontsize=11, fontfamily='serif',
-                       fontweight='bold', va='bottom', ha='left')
-
-# Padded window limits to prevent curves from clipping the labels
-ax.set_xlim(-1.1, 1.1)
-ax.set_ylim(-1.05, 0.15)
-
-ax.set_title(r"Wave Attractor Limit Cycle in a Parabolic Channel ($\\tau = 0.9$)", pad=15)
-ax.set_xlabel(r"Stretched Horizontal Axis ($x$)")
-ax.set_ylabel(r"Stretched Vertical Axis ($Z$)")
-
-# Minimalist grid
-ax.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
-
-# Position legend safely outside/below the box
-ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.15), frameon=True,
-          edgecolor='#cccccc', ncol=3)
-
-plt.tight_layout()
-
-split_idx = 160
-
-# Pad the beginning with 15 frames of a completely empty basin
-total_frames = len(x_coords) + 15
-
-def update(frame):
-    if frame < 15:
-        transient_line.set_data([], [])
-        attractor_line.set_data([], [])
-        lead_dot.set_data([], [])
-        start_marker.set_data([], [])
-        counter_text.set_text("Bounces: 0")
-        return transient_line, attractor_line, lead_dot, start_marker, counter_text
-
-    ray_frame = frame - 15
-    start_marker.set_data([x_start], [z_start])
-
-    if ray_frame == 0:
-        lead_dot.set_data([x_start], [z_start])
-        counter_text.set_text("Bounces: 0")
-        return transient_line, attractor_line, lead_dot, start_marker, counter_text
-
-    current_split = min(split_idx, ray_frame)
-    transient_line.set_data(x_coords[:current_split+1], z_coords[:current_split+1])
-
-    if ray_frame > split_idx:
-        attractor_line.set_data(x_coords[split_idx:ray_frame+1], z_coords[split_idx:ray_frame+1])
-    else:
-        attractor_line.set_data([], [])
-
-    lead_dot.set_data([x_coords[ray_frame]], [z_coords[ray_frame]])
-    counter_text.set_text(f"Bounces: {ray_frame}")
-    return transient_line, attractor_line, lead_dot, start_marker, counter_text
-
-# Setup animation properties (Cinematic 24 FPS)
-ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, blit=True)
-
-# --- Save to MP4 Video Format ---
-print("Compiling frames into a professional monochrome video file...")
-ani.save('wave_attractor_professional.mp4', writer='ffmpeg', fps=24, dpi=200)
-print("Video file saved successfully as wave_attractor_professional.mp4!")
-
-
-
-# ==========================================================================
-# RIGHT CHARACTERISTIC MAP (second button in the web module)
-# Identical to the script above except for the launch direction: replace
-#     dx, dz = -1.0, -1.0
-# with
-#     dx, dz = 1.0, -1.0
-# The web module traces both families live with the same reflection rules, and
-# its 'Both families' view overlays the two limit cycles.
-# ==========================================================================`,
         m13: `import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
@@ -3468,7 +2773,14 @@ ani = animation.FuncAnimation(fig, update, frames=total_frames, interval=40, bli
 print("Compiling frames into a professional monochrome video file...")
 ani.save('wave_attractor_professional.mp4', writer='ffmpeg', fps=24, dpi=200)
 print("Video file saved successfully as wave_attractor_professional.mp4!")
-`,
+
+
+
+# ==========================================================================
+# RIGHT CHARACTERISTICS (second radio button in the web module)
+# Same algorithm; only the launch direction changes: use  dx, dz = 1.0, -1.0
+# instead of  dx, dz = -1.0, -1.0.  'Both' overlays the two traces.
+# ==========================================================================`,
 
         m03: `# ==============================================================================
 # WAVE ATTRACTOR SIMULATION ENGINE: FIGURE 11 BIFURCATION SCANNER
@@ -4114,6 +3426,529 @@ def run_perfect_nature_replication_simulation():
     ani = animation.FuncAnimation(fig, update, frames=len(frames_range), interval=20, blit=False)
     ani.save('wave_attractor_coupled_reveal.mp4', writer='ffmpeg', fps=30, dpi=150)
     print("Video loop successfully exported as 'wave_attractor_coupled_reveal.mp4'!")
+
+if __name__ == "__main__":
+    run_perfect_nature_replication_simulation()
+
+
+
+# ==========================================================================
+# View 2: 300 x 300 convergence-landscape script (scanning ray): wave_attractor_convergence_landscape.py
+# ==========================================================================
+# NOTE: two small fixes versus the pasted original: colorbar(..., ax=ax1) and ray_lines use plot(...)[0], so the script runs on current Matplotlib.
+# Author: Waqas Rasul
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+
+def run_perfect_nature_replication_simulation():
+    print("Pre-calculating high-resolution mathematical fanning landscape...")
+
+    # 1. Coordinate Grid Setup matching Figure 2 Space
+    res_d, res_tau = 300, 300
+    d_axis = np.linspace(-1.0, 1.0, res_d)
+    tau_axis = np.linspace(0.05, 6.0, res_tau)
+    D, T = np.meshgrid(d_axis, tau_axis)
+
+    # 2. Vectorized Physical Ray Tracer to compute True Lyapunov Exponent
+    X = np.zeros_like(D)
+    Z = np.zeros_like(D)
+    DX = np.ones_like(D)
+    DZ = -np.ones_like(D)
+    log_derivatives = np.zeros_like(D)
+    s_w = T / (1.0 - D)
+
+    for _ in range(60):
+        t_s = np.where(DZ > 0, -Z / DZ, np.inf)
+        t_b = np.where(DZ < 0, (-T - Z) / DZ, np.inf)
+        t_l = np.where(DX < 0, (-1.0 - X) / DX, np.inf)
+        denom = DZ - s_w * DX
+        t_sl = np.where(np.abs(denom) > 1e-5, (s_w * (X - 1.0) - Z) / denom, np.inf)
+        t_sl = np.where(t_sl > 1e-4, t_sl, np.inf)
+
+        t_hit = np.minimum(np.minimum(t_s, t_b), np.minimum(t_l, t_sl))
+        X = X + DX * t_hit
+        Z = Z + DZ * t_hit
+
+        hit_s = (t_hit == t_s) & (t_s < np.inf)
+        hit_b = (t_hit == t_b) & (t_b < np.inf)
+        hit_l = (t_hit == t_l) & (t_l < np.inf)
+        hit_sl = (t_hit == t_sl) & (t_sl < np.inf)
+
+        DZ = np.where(hit_s | hit_b, -DZ, DZ)
+        DX = np.where(hit_l, -DX, DX)
+
+        s_in = DZ / DX
+        gamma = np.abs((s_w - s_in) / (s_w + s_in))
+        log_derivatives += np.where(hit_sl, np.log(gamma + 1e-12), 0.0)
+        DX = np.where(hit_sl, -DX, DX)
+
+    lyapunov_grid = np.log10(np.abs(log_derivatives / 60.0) + 1e-10)
+    lyapunov_grid = np.clip(lyapunov_grid, -10.0, 0.0)
+
+    # Mask subcritical corner to keep it pure clear white
+    subcritical_mask = T < (1.0 - D)
+    masked_lyapunov = np.ma.masked_where(subcritical_mask, lyapunov_grid)
+
+    # 3. Restored Original Dynamic Ray-Tracing Simulation Engine (Right Panel)
+    def trace_ray_bundle(tau_val, x_start_points):
+        bundle_paths = []
+        d_fixed = 0.0
+        slope_k = tau_val / (1.0 - d_fixed)
+
+        for x0 in x_start_points:
+            x, z = x0, 0.0
+            dx, dz = 1.0, -1.0
+            path = [(x, z)]
+
+            for _ in range(120):
+                t_opts = {}
+                if dz > 0:
+                    t_s = -z / dz
+                    if t_s > 1e-4:
+                        x_s = x + dx * t_s
+                        if -1.0 <= x_s <= 1.0: t_opts[t_s] = ('s', x_s, 0.0)
+                if dx < 0:
+                    t_l = (-1.0 - x) / dx
+                    if t_l > 1e-4:
+                        z_l = z + dz * t_l
+                        if -tau_val <= z_l <= 0.0: t_opts[t_l] = ('l', -1.0, z_l)
+                if dz < 0:
+                    t_b = (-tau_val - z) / dz
+                    if t_b > 1e-4:
+                        x_b = x + dx * t_b
+                        if -1.0 <= x_b <= d_fixed: t_opts[t_b] = ('b', x_b, -tau_val)
+
+                denom = (dz - slope_k * dx)
+                if abs(denom) > 1e-5:
+                    t_sl = (slope_k * (x - 1.0) - z) / denom
+                    if t_sl > 1e-4:
+                        x_sl = x + dx * t_sl
+                        z_sl = z + dz * t_sl
+                        if d_fixed <= x_sl <= 1.0 and -tau_val <= z_sl <= 0.0:
+                            t_opts[t_sl] = ('sl', x_sl, z_sl)
+
+                if not t_opts: break
+                t_hit = min(t_opts.keys())
+                b_hit, x, z = t_opts[t_hit]
+                path.append((x, z))
+
+                if b_hit in ['s', 'b']: dz = -dz
+                elif b_hit == 'l': dx = -dx
+                elif b_hit == 'sl': dx, dz = -dx, -dz
+            bundle_paths.append(np.array(path))
+        return bundle_paths
+
+    # 4. Canvas Configuration Setup
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6.5), dpi=150)
+
+    # Left Plot Setup
+    blank_grid = np.full_like(masked_lyapunov, np.nan)
+    img_plot = ax1.imshow(blank_grid, extent=[-1.0, 1.0, 0.0, 6.0], origin='lower',
+                          cmap='bone', vmin=-10, vmax=0, aspect='auto')
+
+    cbar = fig.colorbar(img_plot, ax=ax1, orientation='vertical', pad=0.05, shrink=0.85)
+    cbar.set_label(r'$\\log_{10}(-\\lambda)$', fontsize=11, labelpad=10)
+    cbar.set_ticks(list(range(-10, 1)))
+
+    ax1.plot(d_axis, 1.0 - d_axis, 'k--', lw=1.3, alpha=0.6, label=r'$\\tau = 1 - d$')
+
+    ax1.set_xlim(-1.0, 1.0)
+    ax1.set_ylim(0.0, 6.0)
+    ax1.set_xlabel(r'$d$', fontsize=13)
+    ax1.set_ylabel(r'$\\tau$', fontsize=13, rotation=0, labelpad=12)
+    ax1.set_title("1. Physical Convergence Landscape [Figure 2]", fontsize=11, weight='bold')
+
+    # Text coordinates finely shifted away from boundary line overlaps
+    label_configs = {
+        'corner': {'pos': (-0.5, 0.3),  'tau_trigger': 0.4, 'text': 'corner', 'ha': 'center'},
+        '(1,1)':  {'pos': (0.0, 1.5),   'tau_trigger': 1.6, 'text': '(1,1)',  'ha': 'center'},
+        '(2,1)':  {'pos': (0.29, 0.85), 'tau_trigger': 0.9, 'text': '(2,1)',  'ha': 'center'},  # Shifted right
+        '(3,1)':  {'pos': (0.58, 0.54), 'tau_trigger': 0.6, 'text': '(3,1)',  'ha': 'center'},  # Moved up
+        '(2,3)':  {'pos': (-0.35, 2.15), 'tau_trigger': 2.2, 'text': '(2,3)', 'ha': 'center'},
+        '(1,2)':  {'pos': (0.98, 4.06), 'tau_trigger': 4.1, 'text': '(1,2)',  'ha': 'right'},
+        '(1,3)':  {'pos': (-0.45, 3.55), 'tau_trigger': 3.6, 'text': '(1,3)', 'ha': 'center'}
+    }
+
+    text_handles = {}
+    for name, config in label_configs.items():
+        text_handles[name] = ax1.text(config['pos'][0], config['pos'][1], config['text'],
+                                      fontsize=9,
+                                      weight='bold', ha=config['ha'], va='center',
+                                      alpha=0.0,
+                                      clip_on=False)
+
+    # Right Plot Setup
+    surface_line, = ax2.plot([-1.0, 1.0], [0.0, 0.0], 'k-', lw=2.5, zorder=5)
+    bot_line,     = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
+    slope_line,   = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
+    left_line,    = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
+
+    ray_colors = ['#FF3B30', '#007AFF', '#34C759']
+    ray_lines = [ax2.plot([], [], color=c, lw=1.5, alpha=0.9, zorder=4)[0] for c in ray_colors]
+
+    ax2.set_xlim(-1.1, 1.1)
+    ax2.set_xlabel(r'$x$ Coordinate Space', fontsize=11)
+    ax2.set_ylabel(r'$z$ Coordinate Space', fontsize=11)
+    ax2.set_title("2. Synchronized Physical Fluid Ray Solver", fontsize=11, weight='bold')
+    ax2.grid(True, linestyle=':', alpha=0.3)
+
+    plt.tight_layout()
+
+    # 5. Connected Frame Update Loop
+    def update(frame):
+        current_tau = tau_axis[frame]
+
+        reveal_matrix = np.copy(masked_lyapunov)
+        reveal_matrix[frame+1:, :] = np.ma.masked
+        img_plot.set_data(reveal_matrix)
+
+        for name, config in label_configs.items():
+            if current_tau >= config['tau_trigger']:
+                text_handles[name].set_alpha(1.0)
+
+        ax2.set_ylim(-current_tau - 0.2, 0.2)
+        left_line.set_data([-1.0, -1.0], [-current_tau, 0.0])
+        bot_line.set_data([-1.0, 0.0], [-current_tau, -current_tau])
+        slope_line.set_data([0.0, 1.0], [-current_tau, 0.0])
+
+        x_origins = [-0.35, -0.40, -0.45]
+        paths = trace_ray_bundle(current_tau, x_origins)
+        for line, path in zip(ray_lines, paths):
+            line.set_data(path[:, 0], path[:, 1])
+
+        return [img_plot, left_line, bot_line, slope_line] + ray_lines + list(text_handles.values())
+
+    print("Compiling split-screen simulation timeline...")
+    ani = animation.FuncAnimation(fig, update, frames=len(tau_axis), interval=35, blit=False)
+    ani.save('wave_attractor_coupled_reveal.mp4', writer='ffmpeg', fps=28, dpi=150)
+    print("Video loop successfully exported as 'wave_attractor_coupled_reveal.mp4'!")
+
+if __name__ == "__main__":
+    run_perfect_nature_replication_simulation()
+
+
+
+# ==========================================================================
+# View 3: eight-panel multi-grid convergence script: wave_attractor_glitch_fixing.py
+# ==========================================================================
+# Author: Waqas Rasul
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+
+def run_perfect_nature_replication_simulation():
+    print("Pre-calculating ultra-dense 750x750 convergence matrix...")
+
+    # 1. Grid Definition
+    res_d, res_tau = 750, 750
+    d_axis = np.linspace(-1.0, 1.0, res_d)
+    tau_axis = np.linspace(0.05, 6.0, res_tau)
+    D, T = np.meshgrid(d_axis, tau_axis)
+
+    # Lyapunov Core Pre-calculations
+    X = np.zeros_like(D)
+    Z = np.zeros_like(D)
+    DX = np.ones_like(D)
+    DZ = -np.ones_like(D)
+    log_derivatives = np.zeros_like(D)
+    s_w = T / (1.0 - D + 1e-9)
+
+    for _ in range(50):
+        t_s = np.where(DZ > 0, -Z / DZ, np.inf)
+        t_b = np.where(DZ < 0, (-T - Z) / DZ, np.inf)
+        t_l = np.where(DX < 0, (-1.0 - X) / DX, np.inf)
+        denom = DZ - s_w * DX
+        t_sl = np.where(np.abs(denom) > 1e-5, (s_w * (X - 1.0) - Z) / denom, np.inf)
+        t_sl = np.where(t_sl > 1e-4, t_sl, np.inf)
+        t_hit = np.minimum(np.minimum(t_s, t_b), np.minimum(t_l, t_sl))
+        X = X + DX * t_hit
+        Z = Z + DZ * t_hit
+        hit_s = (t_hit == t_s) & (t_s < np.inf)
+        hit_b = (t_hit == t_b) & (t_b < np.inf)
+        hit_l = (t_hit == t_l) & (t_l < np.inf)
+        hit_sl = (t_hit == t_sl) & (t_sl < np.inf)
+        DZ = np.where(hit_s | hit_b, -DZ, DZ)
+        DX = np.where(hit_l, -DX, DX)
+        s_in = DZ / DX
+        gamma = np.abs((s_w - s_in) / (s_w + s_in + 1e-9))
+        log_derivatives += np.where(hit_sl, np.log(gamma + 1e-12), 0.0)
+        DX = np.where(hit_sl, -DX, DX)
+
+    lyapunov_grid = np.log10(np.abs(log_derivatives / 50.0) + 1e-10)
+    lyapunov_grid = np.clip(lyapunov_grid, -10.0, 0.0)
+    subcritical_mask = T < (1.0 - D)
+    masked_lyapunov = np.ma.masked_where(subcritical_mask, lyapunov_grid)
+    live_display_grid = np.full_like(masked_lyapunov, np.nan)
+
+    # 2. Fluid Ray Solvers
+    def trace_ray_bundle(tau_val, x_start_points):
+        bundle_paths = []
+        d_fixed = 0.0
+        slope_k = tau_val / (1.0 - d_fixed) if tau_val > 0 else 0.0
+        for x0 in x_start_points:
+            x, z = x0, 0.0
+            dx, dz = 1.0, -1.0
+            path = [(x, z)]
+            for _ in range(120):
+                t_opts = {}
+                if dz > 0:
+                    t_s = -z / dz
+                    if t_s > 1e-4:
+                        x_s = x + dx * t_s
+                        if -1.0 <= x_s <= 1.0: t_opts[t_s] = ('s', x_s, 0.0)
+                if dx < 0:
+                    t_l = (-1.0 - x) / dx
+                    if t_l > 1e-4:
+                        z_l = z + dz * t_l
+                        if -tau_val <= z_l <= 0.0: t_opts[t_l] = ('l', -1.0, z_l)
+                if dz < 0:
+                    t_b = (-tau_val - z) / dz
+                    if t_b > 1e-4:
+                        x_b = x + dx * t_b
+                        if -1.0 <= x_b <= d_fixed: t_opts[t_b] = ('b', x_b, -tau_val)
+                denom_val = (dz - slope_k * dx)
+                if abs(denom_val) > 1e-5:
+                    t_sl = (slope_k * (x - 1.0) - z) / denom_val
+                    if t_sl > 1e-4:
+                        x_sl = x + dx * t_sl
+                        z_sl = z + dz * t_sl
+                        if d_fixed <= x_sl <= 1.0 and -tau_val <= z_sl <= 0.0:
+                            t_opts[t_sl] = ('sl', x_sl, z_sl)
+                if not t_opts: break
+                t_hit = min(t_opts.keys())
+                b_hit, x, z = t_opts[t_hit]
+                path.append((x, z))
+                if b_hit in ['s', 'b']: dz = -dz
+                elif b_hit == 'l': dx = -dx
+                elif b_hit == 'sl': dx, dz = -dx, -dz
+            bundle_paths.append(np.array(path))
+        return bundle_paths
+
+    def trace_ray_bundle_points(d_val, tau_val, x_start_points, max_bounces=120):
+        bundle_paths = []
+        slope_k = tau_val / (1.0 - d_val) if tau_val > 0 else 0.0
+        for x0 in x_start_points:
+            x, z = x0, 0.0
+            dx, dz = 1.0, -1.0
+            path = [(x, z)]
+            for _ in range(max_bounces):
+                t_opts = {}
+                if dz > 0:
+                    t_s = -z / dz
+                    if t_s > 1e-4:
+                        x_s = x + dx * t_s
+                        if -1.0 <= x_s <= 1.0: t_opts[t_s] = ('s', x_s, 0.0)
+                if dx < 0:
+                    t_l = (-1.0 - x) / dx
+                    if t_l > 1e-4:
+                        z_l = z + dz * t_l
+                        if -tau_val <= z_l <= 0.0: t_opts[t_l] = ('l', -1.0, z_l)
+                if dz < 0:
+                    t_b = (-tau_val - z) / dz
+                    if t_b > 1e-4:
+                        x_b = x + dx * t_b
+                        if -1.0 <= x_b <= d_val: t_opts[t_b] = ('b', x_b, -tau_val)
+                denom_val = (dz - slope_k * dx)
+                if abs(denom_val) > 1e-5:
+                    t_sl = (slope_k * (x - 1.0) - z) / denom_val
+                    if t_sl > 1e-4:
+                        x_sl = x + dx * t_sl
+                        z_sl = z + dz * t_sl
+                        if d_val <= x_sl <= 1.0 and -tau_val <= z_sl <= 0.0:
+                            t_opts[t_sl] = ('sl', x_sl, z_sl)
+                if not t_opts: break
+                t_hit = min(t_opts.keys())
+                b_hit, x, z = t_opts[t_hit]
+                path.append((x, z))
+                if b_hit in ['s', 'b']: dz = -dz
+                elif b_hit == 'l': dx = -dx
+                elif b_hit == 'sl': dx, dz = -dx, -dz
+            bundle_paths.append(np.array(path))
+        return bundle_paths
+
+    # 3. Canvas Configuration Setup
+    fig = plt.figure(figsize=(20, 16), dpi=150)
+    # wspace raised to 0.8 to create separation between plots and clear colorbar labels
+    gs = fig.add_gridspec(4, 6, height_ratios=[1.0, 1.0, 1.0, 1.0], hspace=0.4, wspace=0.8)
+    ax1 = fig.add_subplot(gs[0:2, 1:3])
+    ax2 = fig.add_subplot(gs[0:2, 3:5])
+
+    img_plot = ax1.imshow(live_display_grid, extent=[-1.0, 1.0, 0.0, 6.0], origin='lower',
+                          cmap='bone', vmin=-10, vmax=0, aspect='auto',
+                          interpolation='bilinear')
+    cbar = fig.colorbar(img_plot, ax=ax1, orientation='vertical', pad=0.04, shrink=0.8)
+    cbar.set_label(r'$\\log_{10}(-\\lambda)$', fontsize=10, labelpad=8)
+    ax1.plot(d_axis, 1.0 - d_axis, 'k--', lw=1.3, alpha=0.6)
+    laser_dot, = ax1.plot([], [], color='#FF3B30', marker='o', markersize=8, zorder=10)
+    ax1.set_xlim(-1.0, 1.0)
+    ax1.set_ylim(0.0, 6.0)
+    ax1.set_xlabel(r'$d$', fontsize=11)
+    ax1.set_ylabel(r'$\\tau$', fontsize=11, rotation=0, labelpad=10)
+    ax1.set_title("1. Master Convergence Landscape [Figure 2]", fontsize=12, weight='bold')
+
+    ax2.plot([-1.0, 1.0], [0.0, 0.0], 'k-', lw=2.5, zorder=5)
+    bot_line, = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
+    slope_line, = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
+    left_line, = ax2.plot([], [], 'k-', lw=2.5, zorder=5)
+    x_origins = [-0.35, -0.40, -0.45]
+    ray_lines = [ax2.plot([], [], color='k', linestyle='--', lw=1.5, alpha=0.9, zorder=4)[0] for _ in range(3)]
+    ax2.set_xlim(-1.1, 1.1)
+    ax2.grid(True, linestyle=':', alpha=0.3)
+    ax2.set_xlabel(r'$x$ Coordinate Space', fontsize=11)
+    ax2.set_ylabel(r'$z$ Coordinate Space', fontsize=11)
+    ax2.set_title("2. Synchronized Physical Fluid Ray Solver", fontsize=12, weight='bold')
+
+    window_targets = [
+        ["(1,1) Primary Window", (0.0, 1.5)],
+        ["(2,1) Twin Basin", (0.29, 0.85)],
+        [r"(3,1) Triple Loop", (0.58, 0.54)],
+        ["(2,3) High-Order Sync", (-0.35, 2.15)],
+        ["(1,3) Harmonic Window", (-0.45, 3.55)],
+        ["(1,2) Edge Attractor", (0.98, 4.06)]
+    ]
+
+    split_idx = 30
+    total_steps = 75
+    all_sub_ray_data = []
+    transient_lines_flat = []
+    attractor_lines_flat = []
+    sub_dots_flat = []
+    counter_texts = []
+
+    for idx, (title, (d_val, tau_val)) in enumerate(window_targets):
+        row_pos = 2 if idx < 3 else 3
+        col_pos = (idx % 3) * 2
+        ax_sub = fig.add_subplot(gs[row_pos, col_pos:col_pos+2])
+        ax_sub.set_aspect('auto')
+
+        ax_sub.plot([-1.0, 1.0], [0.0, 0.0], 'k-', lw=2.0, zorder=5)
+        ax_sub.plot([-1.0, -1.0], [-1.0, 0.0], 'k-', lw=2.0, zorder=5)
+        ax_sub.plot([-1.0, d_val], [-1.0, -1.0], 'k-', lw=2.0, zorder=5)
+        ax_sub.plot([d_val, 1.0], [-1.0, 0.0], 'k-', lw=2.0, zorder=5)
+
+        sub_bundles = trace_ray_bundle_points(d_val, tau_val, x_origins, max_bounces=total_steps+5)
+        normalized_sub_bundles = []
+        for path in sub_bundles:
+            norm_path = path.copy()
+            if tau_val != 0:
+                norm_path[:, 1] = path[:, 1] / tau_val
+            normalized_sub_bundles.append(norm_path)
+        all_sub_ray_data.append(normalized_sub_bundles)
+
+        panel_transient = []
+        panel_attractor = []
+        panel_dots = []
+        for x0 in x_origins:
+            t_line, = ax_sub.plot([], [], color='#777777', lw=0.8, linestyle='--', alpha=0.6, zorder=3)
+            a_line, = ax_sub.plot([], [], color='#000000', lw=1.8, linestyle='-', zorder=4)
+            dot, = ax_sub.plot([], [], 'o', color='#FF3B30', markersize=4.0, zorder=6)
+            ax_sub.plot([x0], [0.0], 's', color='#000000', markersize=4,
+                        fillstyle='none', markeredgewidth=1.0, zorder=5)
+            panel_transient.append(t_line)
+            panel_attractor.append(a_line)
+            panel_dots.append(dot)
+
+        txt = ax_sub.text(-1.0, 0.04, "Bounces: 0", fontsize=9, fontfamily='serif',
+                          fontweight='bold', va='bottom', ha='left', zorder=6)
+        transient_lines_flat.append(panel_transient)
+        attractor_lines_flat.append(panel_attractor)
+        sub_dots_flat.append(panel_dots)
+        counter_texts.append(txt)
+
+        ax_sub.set_xlim(-1.1, 1.1)
+        ax_sub.set_ylim(-1.1, 0.15)
+        ax_sub.set_xlabel('Norm $x$', fontsize=8)
+        ax_sub.set_ylabel('Norm $z$', fontsize=8)
+        ax_sub.set_title(f"{title} (d={d_val})", fontsize=10, weight='bold', pad=15)
+        ax_sub.grid(True, linestyle=':', alpha=0.3)
+
+    label_configs = {
+        'corner': {'pos': (-0.5, 0.3), 'tau_trigger': 0.4, 'text': 'corner', 'ha': 'center'},
+        '(3,1)': {'pos': (0.58, 0.54), 'tau_trigger': 0.6, 'text': '(3,1)', 'ha': 'center'},
+        '(2,1)': {'pos': (0.29, 0.85), 'tau_trigger': 0.9, 'text': '(2,1)', 'ha': 'center'},
+        '(1,1)': {'pos': (0.0, 1.5), 'tau_trigger': 1.6, 'text': '(1,1)', 'ha': 'center'},
+        '(2,3)': {'pos': (-0.35, 2.15), 'tau_trigger': 2.2, 'text': '(2,3)', 'ha': 'center'},
+        '(1,3)': {'pos': (-0.45, 3.55), 'tau_trigger': 3.6, 'text': '(1,3)', 'ha': 'center'},
+        '(1,2)': {'pos': (0.98, 4.06), 'tau_trigger': 4.1, 'text': '(1,2)', 'ha': 'right'}
+    }
+    text_handles_master = {}
+    for name, config in label_configs.items():
+        text_handles_master[name] = ax1.text(config['pos'][0], config['pos'][1], config['text'],
+                                             fontsize=9, weight='bold',
+                                             ha=config['ha'], va='center', alpha=0.0)
+    text_handles_master['corner'].set_alpha(1.0)
+
+    laser_path_d = []
+    laser_path_tau = []
+    sweep_tau_axis = np.linspace(0.05, 6.0, 220)
+    sweep_d_axis = np.linspace(-1.0, 1.0, 220)
+    for t_idx, tau_val in enumerate(sweep_tau_axis):
+        valid_d = sweep_d_axis[sweep_d_axis >= (1.0 - tau_val)]
+        if len(valid_d) == 0: continue
+        d_sweep = valid_d if t_idx % 2 == 0 else valid_d[::-1]
+        for d_val in d_sweep:
+            laser_path_d.append(d_val)
+            laser_path_tau.append(tau_val)
+
+    total_frames = len(laser_path_d)
+    frame_stride = 165
+    master_frames_range = range(0, total_frames, frame_stride)
+
+    def update(f_idx):
+        m_frame = master_frames_range[f_idx]
+        p_d = laser_path_d[m_frame]
+        p_tau = laser_path_tau[m_frame]
+
+        laser_dot.set_data([p_d], [p_tau])
+        reveal_mask = (T <= p_tau)
+        live_display_grid[reveal_mask] = masked_lyapunov[reveal_mask]
+        img_plot.set_data(live_display_grid)
+
+        for name_lbl, config_lbl in label_configs.items():
+            if p_tau >= config_lbl['tau_trigger']:
+                text_handles_master[name_lbl].set_alpha(1.0)
+
+        ax2.set_ylim(-p_tau - 0.2, 0.2)
+        left_line.set_data([-1.0, -1.0], [-p_tau, 0.0])
+        bot_line.set_data([-1.0, 0.0], [-p_tau, -p_tau])
+        slope_line.set_data([0.0, 1.0], [-p_tau, 0.0])
+
+        paths_master = trace_ray_bundle(p_tau, x_origins)
+        for line, path in zip(ray_lines, paths_master):
+            line.set_data(path[:, 0], path[:, 1])
+
+        sub_step = int((f_idx / float(len(master_frames_range) - 1)) * (total_steps - 1))
+
+        for p_idx in range(len(window_targets)):
+            bundles = all_sub_ray_data[p_idx]
+            t_lines = transient_lines_flat[p_idx]
+            a_lines = attractor_lines_flat[p_idx]
+            dots = sub_dots_flat[p_idx]
+            txt_obj = counter_texts[p_idx]
+
+            for r_idx, path in enumerate(bundles):
+                step_limit = min(sub_step, len(path) - 1)
+                transient_split = min(split_idx, step_limit)
+                t_lines[r_idx].set_data(path[:transient_split + 1, 0], path[:transient_split + 1, 1])
+                if step_limit > split_idx:
+                    a_lines[r_idx].set_data(path[split_idx:step_limit + 1, 0], path[split_idx:step_limit + 1, 1])
+                else:
+                    a_lines[r_idx].set_data([], [])
+                dots[r_idx].set_data([path[step_limit, 0]], [path[step_limit, 1]])
+            txt_obj.set_text(f"Bounces: {sub_step}")
+
+        return ([img_plot, laser_dot, left_line, bot_line, slope_line] + ray_lines +
+                list(text_handles_master.values()) +
+                [line for panel in transient_lines_flat for line in panel] +
+                [line for panel in attractor_lines_flat for line in panel] +
+                [dot for panel in sub_dots_flat for dot in panel] + counter_texts)
+
+    print("Compiling centered 8-panel multi-grid simulation matrix timeline...")
+    ani = animation.FuncAnimation(fig, update, frames=len(master_frames_range),
+                                  interval=110, blit=False)
+    ani.save('wave_attractor_coupled_reveal.mp4', writer='ffmpeg', fps=10, dpi=150)
+    print("Unified multi-grid simulation video exported as 'wave_attractor_coupled_reveal.mp4'!")
 
 if __name__ == "__main__":
     run_perfect_nature_replication_simulation()
@@ -6078,6 +5913,9 @@ function m13Data() {
   _m13 = { reg, g, err };
   return _m13;
 }
+/* Growth diagnostics of the salt-finger runs: mixing-layer thickness h(t) (rows with 0.05 < mean S < 0.95) and dh/dt,
+   measured from the rendered frames of each run (the solver now also writes the same quantities to its metadata). */
+const SALT_DIAG = {"T4":{"t":[0.0,0.1341,0.2682,0.4022,0.5363,0.6704,0.8045,0.9385,1.0726,1.2067,1.3408,1.4749,1.6089,1.743,1.8771,2.0559,2.1899,2.324,2.4581,2.5922,2.7263,2.8603,2.9944,3.1285,3.2626,3.3966,3.5307,3.6648,3.7989,3.933,4.067,4.2011,4.3352,4.4693,4.6034,4.7374,4.8715,5.0056,5.1397,5.2737,5.4078,5.5419,5.676,5.8101,5.9441,6.1229,6.257,6.3911,6.5251,6.6592,6.7933,6.9274,7.0615,7.1955,7.3296,7.4637,7.5978,7.7318,7.8659,8.0],"h":[0.0208,0.0208,0.0208,0.0208,0.0208,0.026,0.026,0.026,0.026,0.026,0.026,0.026,0.026,0.0312,0.0312,0.0312,0.0312,0.0365,0.0417,0.0469,0.0521,0.0573,0.0677,0.0729,0.0833,0.0938,0.1042,0.1146,0.125,0.1354,0.1406,0.151,0.1615,0.1719,0.1823,0.1875,0.1927,0.2031,0.2135,0.224,0.2344,0.25,0.2604,0.2708,0.2812,0.2917,0.3021,0.3073,0.3125,0.3229,0.3333,0.349,0.3594,0.375,0.3854,0.3958,0.4062,0.4167,0.4271,0.4375],"g":[0.0,0.0,0.0,0.0,0.0146,0.0146,0.0,0.0,0.0,0.0,0.0,0.0,0.0146,0.0146,0.0,0.0146,0.0291,0.0291,0.0291,0.0291,0.0583,0.0437,0.0583,0.0728,0.0583,0.0728,0.0583,0.0728,0.0728,0.0728,0.0728,0.0583,0.0583,0.0728,0.0728,0.0583,0.0583,0.0728,0.0728,0.102,0.102,0.102,0.0874,0.0583,0.0437,0.0583,0.0728,0.0583,0.0437,0.0728,0.0874,0.0874,0.1165,0.0874,0.0874,0.0874,0.0874,0.0874,0.0666,0.0583],"grid":512,"gpu":"Tesla T4","prec":"float32","n":60,"te":8.0},"L4":{"t":[0.0,0.1338,0.2676,0.4013,0.5351,0.6689,0.8027,0.9365,1.097,1.2308,1.3645,1.4983,1.6321,1.7659,1.8997,2.0334,2.1672,2.301,2.4348,2.5686,2.7023,2.8361,2.9699,3.1304,3.2642,3.398,3.5318,3.6656,3.7993,3.9331,4.0669,4.2007,4.3344,4.4682,4.602,4.7358,4.8696,5.0301,5.1639,5.2977,5.4314,5.5652,5.699,5.8328,5.9666,6.1003,6.2341,6.3679,6.5017,6.6355,6.7692,6.903,7.0635,7.1973,7.3311,7.4649,7.5987,7.7324,7.8662,8.0],"h":[0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0156,0.0156,0.0156,0.0208,0.0208,0.0208,0.0208,0.0208,0.0312,0.0312,0.0417,0.0417,0.0521,0.0573,0.0625,0.0729,0.0833,0.0885,0.0938,0.1042,0.1146,0.125,0.1302,0.1302,0.1406,0.151,0.1615,0.1667,0.1771,0.1823,0.1927,0.2031,0.2083,0.2135,0.2188,0.224,0.2344,0.2344,0.2448,0.2604,0.2708,0.2917,0.3021,0.3177,0.3281,0.349,0.3542,0.3646,0.3698,0.375,0.3854,0.3854],"g":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0243,0.0,0.0,0.0243,0.0243,0.0,0.0,0.0,0.0487,0.0243,0.0243,0.0487,0.0487,0.073,0.0487,0.0487,0.0487,0.0487,0.0487,0.0487,0.0973,0.073,0.0487,0.0243,0.0487,0.0973,0.073,0.073,0.073,0.073,0.073,0.073,0.0487,0.0487,0.0243,0.0487,0.0487,0.0487,0.0487,0.0487,0.0973,0.1217,0.0973,0.0973,0.1217,0.0973,0.073,0.0487,0.0243,0.0487,0.0243,0.0243,0.0973],"grid":1024,"gpu":"NVIDIA L4","prec":"float32","n":60,"te":8.0},"A100":{"t":[0.0,0.1425,0.2673,0.4098,0.5345,0.6771,0.8196,0.9443,1.0869,1.2116,1.3541,1.4967,1.6214,1.7639,1.9065,2.0312,2.1737,2.2984,2.441,2.5835,2.7082,2.8508,2.9755,3.118,3.2606,3.3853,3.5278,3.6526,3.7951,3.9376,4.0624,4.2049,4.3474,4.4722,4.6147,4.7394,4.882,5.0245,5.1492,5.2918,5.4165,5.559,5.7016,5.8263,5.9688,6.0935,6.2361,6.3786,6.5033,6.6459,6.7884,6.9131,7.0557,7.1804,7.3229,7.4655,7.5902,7.7327,7.8575,8.0],"h":[0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0104,0.0156,0.0208,0.0208,0.0208,0.0208,0.026,0.0312,0.0312,0.0417,0.0417,0.0469,0.0521,0.0573,0.0625,0.0677,0.0729,0.0781,0.0885,0.0938,0.1042,0.1094,0.1146,0.125,0.1302,0.1354,0.1354,0.1458,0.1458,0.1562,0.1667,0.1667,0.1771,0.1823,0.1875,0.1927,0.1979,0.2031,0.2083,0.2188,0.2292,0.2448,0.2604,0.2708,0.276,0.2865,0.2917,0.2969,0.3073],"g":[0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0365,0.0365,0.0,0.0,0.0,0.0731,0.0,0.0365,0.0731,0.0,0.0731,0.0,0.0731,0.0,0.0731,0.0365,0.0365,0.0365,0.0365,0.0731,0.0731,0.0365,0.0365,0.0365,0.0365,0.0731,0.0,0.0731,0.0,0.0731,0.0731,0.0365,0.0365,0.0365,0.0365,0.0731,0.0731,0.0365,0.1096,0.1096,0.1096,0.0731,0.0731,0.0731,0.0,0.0731,0.0365,0.0731],"grid":2048,"gpu":"NVIDIA A100-SXM4-40GB","prec":"float64","n":60,"te":8.0},"CPU768":{"t":[0.0,0.1176,0.2353,0.3529,0.4706,0.5882,0.7059,0.8235,0.9412,1.0588,1.1765,1.2941,1.4118,1.5294,1.6471,1.7647,1.8824,2.0,2.1176,2.2353,2.3529,2.4706,2.5882,2.7059,2.8235,2.9412,3.0588,3.1765,3.2941,3.4118,3.5294,3.6471,3.7647,3.8824,4.0,4.1176,4.2353,4.3529,4.4706,4.5882,4.7059,4.8235,4.9412,5.0588,5.1765,5.2941,5.4118,5.5294,5.6471,5.7647,5.8824,6.0,6.1176,6.2353,6.3529,6.4706,6.5882,6.7059,6.8235,6.9412,7.0588,7.1765,7.2941,7.4118,7.5294,7.6471,7.7647,7.8824,8.0,8.1176,8.2353,8.3529,8.4706,8.5882,8.7059,8.8235,8.9412,9.0588,9.1765,9.2941,9.4118,9.5294,9.6471,9.7647,9.8824,10.0,10.1176,10.2353,10.3529,10.4706,10.5882,10.7059,10.8235,10.9412,11.0588,11.1765,11.2941,11.4118,11.5294,11.6471,11.7647,11.8824,12.0,12.1176,12.2353,12.3529,12.4706,12.5882,12.7059,12.8235,12.9412,13.0588,13.1765,13.2941,13.4118,13.5294,13.6471,13.7647,13.8824,14.0],"h":[0.0156,0.0156,0.0156,0.0156,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.0208,0.026,0.026,0.0312,0.0312,0.0365,0.0417,0.0469,0.0521,0.0573,0.0625,0.0729,0.0781,0.0833,0.0938,0.099,0.1094,0.1146,0.1198,0.1302,0.1406,0.1458,0.151,0.1615,0.1667,0.1771,0.1771,0.1875,0.1979,0.2135,0.2292,0.2396,0.25,0.2604,0.2448,0.25,0.2604,0.25,0.2448,0.25,0.2552,0.2812,0.2812,0.2917,0.3021,0.3073,0.3229,0.3281,0.3333,0.3385,0.3542,0.3438,0.3594,0.3698,0.3854,0.4062,0.4167,0.4271,0.4375,0.4688,0.4792,0.4948,0.5052,0.5156,0.526,0.5312,0.5417,0.5521,0.5573,0.5677,0.5833,0.5938,0.6042,0.6094,0.625,0.6302,0.6406,0.651,0.6458,0.651,0.6562,0.6615,0.6719,0.6771,0.6875,0.6875,0.6979,0.7135,0.7188,0.724,0.7292,0.7344,0.7448,0.7396,0.7344,0.7031,0.7188,0.7292,0.7448,0.75,0.7552,0.7552,0.75,0.7396],"g":[0.0111,0.0089,0.0074,0.0063,0.0055,0.0055,0.0055,0.0055,0.0,0.0,0.0,0.0,0.0,0.0055,0.0055,0.0111,0.0111,0.0166,0.0221,0.0277,0.0332,0.0332,0.0387,0.0443,0.0498,0.0498,0.0553,0.0553,0.0609,0.0609,0.0609,0.0609,0.0664,0.0664,0.0609,0.0664,0.0609,0.0664,0.0609,0.0609,0.0609,0.0719,0.083,0.083,0.0885,0.0885,0.0719,0.0664,0.0664,0.0387,0.0166,0.0111,0.0055,0.0221,0.0387,0.0443,0.0443,0.0609,0.083,0.083,0.083,0.0609,0.0775,0.0553,0.0609,0.0664,0.0664,0.083,0.0885,0.0941,0.0885,0.1328,0.1273,0.1328,0.1273,0.1162,0.1162,0.1107,0.1107,0.0885,0.083,0.0775,0.083,0.083,0.083,0.083,0.0885,0.083,0.0885,0.0885,0.0664,0.0609,0.0553,0.0553,0.0498,0.0498,0.0498,0.0387,0.0553,0.0664,0.0664,0.0664,0.0609,0.0609,0.0609,0.0553,0.0387,-0.0111,0.0,0.0055,0.0166,0.0166,0.0111,0.0166,0.0166,0.0387,0.0253,0.0148,-0.0089,-0.0221],"grid":768,"gpu":"CPU (NumPy)","prec":"float32","n":120,"te":14.0}};
 const MODULES = [
         /* =================================================================
          * MODULE 01: Parabolic Basin Internal Wave Attractor Suite
@@ -6309,203 +6147,77 @@ const MODULES = [
           fileName: 'wave_attractor_figure10_monochrome.py',
           badge: 'Module 02 • Maas (2005) Figure 10',
           title: 'Wave Attractor Limit Cycle in a Parabolic Channel',
-          subtitle: 'Monochrome Geometric Wave-Focusing & Critical Slope Reflections (τ = 0.9, X₀ = 0.23)',
+          subtitle: 'Rays bounce off the basin walls and surface until they lock onto the limit cycle (τ = 0.9, X₀ = 0.23). Choose the left characteristics, the right characteristics, or both.',
           aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]',
-          totalFrames: 276, // 15 empty frames + 261 ray vertices
+          totalFrames: 420,
           fps: 24,
           references: [
             'Maas, L. R. M. (2005). Wave attractors: linear yet nonlinear. International Journal of Bifurcation and Chaos, 15(9), 2757–2782.',
             'Ogilvie, G. I. (2005). Wave attractors and the asymptotic dissipation of tides in stars and planets. Journal of Fluid Mechanics, 543, 19–44.'
           ],
-          getTelemetry(frame) {
-            const bounces = frame < 15 ? 0 : Math.min(260, frame - 15);
-            const phase = bounces === 0 ? 'Initialising' : (bounces <= 160 ? 'Transient Web' : 'Limit Cycle X∞');
-            return `τ = 0.90  |  Bounces: ${bounces} / 260  |  ${phase}`;
+          options: [{ id: 'left', label: 'Left characteristics' }, { id: 'right', label: 'Right characteristics' }, { id: 'both', label: 'Both' }],
+          optionLabel: 'Trace',
+          view: 'left',
+          panelTitle() { return 'Wave Attractor Limit Cycle in a Parabolic Channel (τ = 0.9): ' + ({ left: 'left characteristics', right: 'right characteristics', both: 'both characteristics' })[this.view]; },
+          _trace(dirx) {
+            // same algorithm as the Python script: surface reflection, parabolic-wall reflection with the critical-slope rule
+            const tau = 0.9, x0 = 0.23, pts = [[x0, 0]];
+            let x = x0, z = 0, dx = dirx, dz = -1;
+            for (let n = 0; n < 260; n++) {
+              let tS = Infinity, tP = Infinity;
+              if (dz > 0) { const ts = -z / dz; if (ts > 1e-5) { const xs = x + dx * ts; if (xs >= -1 && xs <= 1) tS = ts; } }
+              const a = tau, b2 = 2 * tau * x * dx - dz, c = tau * x * x - tau - z, disc = b2 * b2 - 4 * a * c;
+              if (disc >= 0) { const sq = Math.sqrt(disc); const rs = [(-b2 + sq) / (2 * a), (-b2 - sq) / (2 * a)].filter((r) => r > 1e-5); if (rs.length) tP = Math.min(...rs); }
+              if (tS === Infinity && tP === Infinity) break;
+              if (tS < tP) { x += dx * tS; z = 0; dz = -1; }
+              else { x += dx * tP; z = -tau * (1 - x * x); if (Math.abs(2 * tau * x) > 1) dx = -dx; else dz = -dz; }
+              pts.push([x, z]);
+            }
+            return pts;
           },
+          getTelemetry(frame) { const n = Math.min(260, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = 0.9  |  launch X0 = 0.23  |  limit cycle after ~160 bounces`; },
+          _prog(frame) { return Math.max(0, (frame - 15) * 0.66); },
           render(ctx, w, h, frame) {
-            const tau = 0.9;
-            const splitIdx = 160;
-            const coords = M02_DATA.coords;
-
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, w, h);
-
-            const isNarrow = w < 440;
-            const padL = isNarrow ? 48 : 56;
-            const padR = isNarrow ? 16 : 24;
-            const padT = isNarrow ? 36 : 42;
-            const padB = isNarrow ? 58 : 64;
-
-            const plotW = Math.max(120, w - padL - padR);
-            const plotH = Math.max(120, h - padT - padB);
-
-            // Title
-            ctx.fillStyle = '#0f172a';
+            this._tr = this._tr || { left: this._trace(-1), right: this._trace(1) };
+            const tau = 0.9, small = w < 440;
+            const padL = small ? 56 : 66, padR = 14, padT = 12, padB = small ? 56 : 62;
+            const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
+            const mx = (v) => x0 + (x1 - x0) * (v + 1.1) / 2.2, my = (v) => y0 + (y1 - y0) * (0.15 - v) / 1.2;
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
+            ctx.fillStyle = '#1e293b'; ctx.font = `500 ${small ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
+            ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
             ctx.textAlign = 'center';
-            ctx.font = `700 ${isNarrow ? 11.5 : 13.5}px Inter, sans-serif`;
-            ctx.fillText('Wave Attractor Limit Cycle in a Parabolic Channel (τ = 0.9)', w * 0.5, isNarrow ? 21 : 24);
-
-            // Padded domain: X in [-1.1, 1.1], Z in [-1.05, 0.22] (extra top headroom so Bounces never touches Z=0)
-            const xMin = -1.1, xMax = 1.1;
-            const zMin = -1.05, zMax = 0.22;
-            function mapX(xv) { return padL + plotW * ((xv - xMin) / (xMax - xMin)); }
-            function mapZ(zv) { return padT + plotH * (1.0 - (zv - zMin) / (zMax - zMin)); }
-
-            // Minimalist dotted grid
-            ctx.save();
-            ctx.setLineDash([2, 3]);
-            ctx.strokeStyle = '#cbd5e1';
-            ctx.lineWidth = 0.8;
-            [-1.0, -0.5, 0.0, 0.5, 1.0].forEach(xv => {
-              ctx.beginPath();
-              ctx.moveTo(mapX(xv), padT);
-              ctx.lineTo(mapX(xv), padT + plotH);
-              ctx.stroke();
-            });
-            [0.0, -0.5, -1.0].forEach(zv => {
-              ctx.beginPath();
-              ctx.moveTo(padL, mapZ(zv));
-              ctx.lineTo(padL + plotW, mapZ(zv));
-              ctx.stroke();
-            });
-            ctx.restore();
-
-            // Bold solid black parabolic boundaries
-            ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            for (let i = 0; i <= 160; i++) {
-              const xp = -1.0 + (2.0 * i) / 160;
-              const zp = -tau * (1.0 - xp * xp);
-              if (i === 0) ctx.moveTo(mapX(xp), mapZ(zp));
-              else ctx.lineTo(mapX(xp), mapZ(zp));
-            }
-            ctx.stroke();
-
-            ctx.beginPath();
-            ctx.moveTo(mapX(-1.0), mapZ(0.0));
-            ctx.lineTo(mapX(1.0), mapZ(0.0));
-            ctx.stroke();
-
-            // Ray trajectory rendering
-            const bounces = frame < 15 ? 0 : Math.min(coords.length - 1, frame - 15);
-            if (frame >= 15) {
-              // Dashed grey transient rays web (steps <= 160)
-              const curSplit = Math.min(splitIdx, bounces);
-              if (curSplit > 0) {
-                ctx.save();
-                ctx.setLineDash([4, 3]);
-                ctx.strokeStyle = '#94a3b8';
-                ctx.lineWidth = 0.85;
-                ctx.beginPath();
-                for (let i = 0; i <= curSplit; i++) {
-                  const px = mapX(coords[i][0]);
-                  const py = mapZ(coords[i][1]);
-                  if (i === 0) ctx.moveTo(px, py);
-                  else ctx.lineTo(px, py);
-                }
-                ctx.stroke();
-                ctx.restore();
-              }
-
-              // Bold black converged attractor limit cycle (steps > 160)
-              if (bounces > splitIdx) {
-                ctx.strokeStyle = '#000000';
-                ctx.lineWidth = 1.9;
-                ctx.beginPath();
-                for (let i = splitIdx; i <= bounces; i++) {
-                  const px = mapX(coords[i][0]);
-                  const py = mapZ(coords[i][1]);
-                  if (i === splitIdx) ctx.moveTo(px, py);
-                  else ctx.lineTo(px, py);
-                }
-                ctx.stroke();
-              }
-
-              // Open square wave source marker (X0)
-              const sx = mapX(0.23);
-              const sy = mapZ(0.0);
-              ctx.fillStyle = '#ffffff';
-              ctx.strokeStyle = '#000000';
-              ctx.lineWidth = 1.6;
-              ctx.fillRect(sx - 4, sy - 4, 8, 8);
-              ctx.strokeRect(sx - 4, sy - 4, 8, 8);
-
-              // Black lead vertex dot
-              const lx = mapX(coords[bounces][0]);
-              const ly = mapZ(coords[bounces][1]);
-              ctx.fillStyle = '#000000';
-              ctx.beginPath();
-              ctx.arc(lx, ly, 4.2, 0, Math.PI * 2);
-              ctx.fill();
-            }
-
-            // Serif 'Bounces: N' cleanly placed in upper-left white space strictly above Z = 0
-            ctx.fillStyle = '#000000';
-            ctx.font = `700 ${isNarrow ? 11 : 12.5}px Newsreader, Georgia, serif`;
-            ctx.textAlign = 'left';
-            ctx.fillText(`Bounces: ${bounces}`, mapX(-1.02), mapZ(0.065));
-
-            // Frame border & axes ticks
-            ctx.strokeStyle = '#1e293b';
-            ctx.lineWidth = 1.1;
-            ctx.strokeRect(padL, padT, plotW, plotH);
-
-            ctx.fillStyle = '#1e293b';
-            ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
+            [-1, -0.5, 0, 0.5, 1].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y1); ctx.lineTo(mx(v), y1 + 4); ctx.stroke(); ctx.fillText(v.toFixed(1), mx(v), y1 + 15); });
             ctx.textAlign = 'right';
-            [0.0, -0.5, -1.0].forEach(zv => {
-              ctx.fillText(zv.toFixed(1), padL - 5, mapZ(zv) + 3);
+            [-1, -0.75, -0.5, -0.25, 0].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0 - 4, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(2), x0 - 7, my(v) + 3); });
+            ctx.textAlign = 'center'; ctx.font = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`;
+            ctx.fillText('Stretched horizontal axis (x)', (x0 + x1) / 2, y1 + 32);
+            ctx.save(); ctx.translate(11, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Stretched vertical axis (Z)', 0, 0); ctx.restore();
+            ctx.save(); ctx.beginPath(); ctx.rect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2); ctx.clip();
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.beginPath();
+            for (let i = 0; i <= 200; i++) { const xv = -1 + i / 100; const px = mx(xv), py = my(-tau * (1 - xv * xv)); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
+            ctx.stroke(); ctx.beginPath(); ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0)); ctx.stroke();
+            const prog = this._prog(frame), n0 = Math.floor(prog), fr = prog - n0;
+            const families = this.view === 'both' ? ['left', 'right'] : [this.view];
+            families.forEach((fam) => {
+              const P = this._tr[fam]; if (prog <= 0) return;
+              const tint = this.view === 'both' ? (fam === 'left' ? ['#9a3412', '#c2410c'] : ['#1d4ed8', '#1e40af']) : ['#000000', '#000000'];
+              const last = Math.min(P.length - 1, n0), split = 160;
+              const path = (a, b2) => { ctx.beginPath(); for (let i = a; i <= b2; i++) { const px = mx(P[i][0]), py = my(P[i][1]); if (i === a) ctx.moveTo(px, py); else ctx.lineTo(px, py); } };
+              let ex = P[last][0], ey = P[last][1];
+              if (last < P.length - 1) { ex += (P[last + 1][0] - P[last][0]) * fr; ey += (P[last + 1][1] - P[last][1]) * fr; }
+              ctx.strokeStyle = this.view === 'both' ? tint[0] : '#8b8b8b'; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.7; ctx.setLineDash([4, 3]);
+              path(0, Math.min(last, split));
+              if (last <= split) ctx.lineTo(mx(ex), my(ey));
+              ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+              if (last >= split) { ctx.strokeStyle = tint[1]; ctx.lineWidth = 2; path(split, last); ctx.lineTo(mx(ex), my(ey)); ctx.stroke(); }
+              ctx.fillStyle = tint[1]; ctx.beginPath(); ctx.arc(mx(ex), my(ey), 4.5, 0, 6.2832); ctx.fill();
             });
-            ctx.textAlign = 'center';
-            [-1.0, -0.5, 0.0, 0.5, 1.0].forEach(xv => {
-              ctx.fillText(xv.toFixed(1), mapX(xv), padT + plotH + 13);
-            });
-            ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`;
-            ctx.fillText('Stretched Horizontal Axis (X)', padL + plotW * 0.5, padT + plotH + 26);
-
-            ctx.save();
-            ctx.translate(13, padT + plotH * 0.5);
-            ctx.rotate(-Math.PI / 2);
-            ctx.fillText('Stretched Vertical Axis (Z)', 0, 0);
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(0.23) - 4, my(0) - 4, 8, 8);
             ctx.restore();
-
-            // Clean Bottom Legend
-            const legY = h - 10;
-            ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px Inter, sans-serif`;
-            ctx.textAlign = 'left';
-            const totalLegW = isNarrow ? 290 : 370;
-            let lxCursor = Math.max(8, (w - totalLegW) * 0.5);
-
-            // Item 1: Transient rays web
-            ctx.save();
-            ctx.setLineDash([3, 2]);
-            ctx.strokeStyle = '#94a3b8';
-            ctx.lineWidth = 1.4;
-            ctx.beginPath();
-            ctx.moveTo(lxCursor, legY - 3);
-            ctx.lineTo(lxCursor + 14, legY - 3);
-            ctx.stroke();
-            ctx.restore();
-            ctx.fillStyle = '#334155';
-            ctx.fillText('Transient web', lxCursor + 18, legY);
-            lxCursor += isNarrow ? 92 : 112;
-
-            // Item 2: Converged attractor
-            ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 2.0;
-            ctx.beginPath();
-            ctx.moveTo(lxCursor, legY - 3);
-            ctx.lineTo(lxCursor + 14, legY - 3);
-            ctx.stroke();
-            ctx.fillText('Attractor limit cycle (X∞)', lxCursor + 18, legY);
-            lxCursor += isNarrow ? 128 : 162;
-
-            // Item 3: Wave source
-            ctx.strokeStyle = '#000000';
-            ctx.lineWidth = 1.4;
-            ctx.strokeRect(lxCursor, legY - 6.5, 6.5, 6.5);
-            ctx.fillText('Source (X₀)', lxCursor + 10, legY);
+            ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.textAlign = 'left'; ctx.fillStyle = '#334155';
+            ctx.fillText('□ wave source (X0)    - - transient web    — converged attractor', x0, h - 8);
           }
         },
 
@@ -6908,284 +6620,123 @@ const MODULES = [
           id: 'm05',
           num: '05',
           fileName: 'wave_attractor_coupled_reveal.py',
-          badge: 'Module 05 • Convergence Landscape & 6-Window Matrix',
-          title: 'Trapezoidal Basin Convergence Landscape & Resonance Matrix',
-          subtitle: 'Master Convergence Landscape log₁₀(−λ) [Fig. 2], Synchronised Solver & 6 Arnold Tongues',
-          aspectClass: 'aspect-[4/5.8] sm:aspect-[16/11.5]',
-          totalFrames: 240,
+          badge: 'Module 05 • Convergence Landscape & Ray Solver',
+          title: 'Trapezoidal Basin Convergence Landscape (Interactive)',
+          subtitle: 'Static convergence landscape log₁₀(−λ) [Fig. 2] with the synchronised ray solver beneath it. Move the depth, the slope and the source position with the sliders; the red dot on the landscape is the current (d, τ). The two archived scripts (300 × 300 and eight-panel) are the other two views.',
+          aspectClass: 'aspect-[4/6.2] sm:aspect-[16/12]',
+          totalFrames: 160,
           fps: 24,
           references: [
             'Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1–41 (Figure 2).',
             'Rieutord, M., Georgeot, B., & Valdettaro, L. (2001). Inertial waves in a rotating spherical shell: attractors and asymptotic spectrum. Journal of Fluid Mechanics, 435, 103–144.'
           ],
-          panelTitle() { return '1. Convergence Landscape (Fig. 2)  \u2022  2. Synchronised Ray Solver  \u2022  3. Six Arnold-tongue windows'; },
+          options: [{ id: 'live', label: 'Interactive landscape + ray solver' }, { id: 'fast', label: 'Script output: 300 × 300 scan' }, { id: 'eight', label: 'Script output: eight-panel matrix' }],
+          optionLabel: 'View',
+          view: 'live',
+          params: { tau: 1.6, d: 0.0, x0: -0.5 },
+          controls: [
+            { id: 'tau', label: 'Depth τ', min: 0.05, max: 6, step: 0.01, fmt: (v) => v.toFixed(2) },
+            { id: 'd', label: 'Slope foot d', min: -0.95, max: 0.95, step: 0.01, fmt: (v) => v.toFixed(2) },
+            { id: 'x0', label: 'Source x₀', min: -0.98, max: 0.98, step: 0.01, fmt: (v) => v.toFixed(2) }
+          ],
+          controlViews: ['live'],
+          isStatic(v) { return v === 'live'; },
+          panelTitle() { return ({ live: '1. Physical Convergence Landscape (Fig. 2)  •  2. Synchronised Ray Solver', fast: 'Archived 300 × 300 convergence-landscape script with a scanning ray', eight: 'Archived eight-panel multi-grid convergence script' })[this.view]; },
+          _grid() {
+            if (this._g) return this._g;
+            const N = 200, v = new Float32Array(N * N), mask = new Uint8Array(N * N);
+            for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+              const d = -1 + 2 * i / (N - 1), T = 0.05 + (6 - 0.05) * j / (N - 1);
+              const sw = T / (1 - d); let X = 0, Z = 0, DX = 1, DZ = -1, ld = 0;
+              for (let n = 0; n < 60; n++) {
+                const ts = DZ > 0 ? -Z / DZ : Infinity, tb = DZ < 0 ? (-T - Z) / DZ : Infinity, tl = DX < 0 ? (-1 - X) / DX : Infinity;
+                const den = DZ - sw * DX; let tsl = Math.abs(den) > 1e-5 ? (sw * (X - 1) - Z) / den : Infinity; if (!(tsl > 1e-4)) tsl = Infinity;
+                const th = Math.min(ts, tb, tl, tsl); if (!isFinite(th)) break;
+                X += DX * th; Z += DZ * th;
+                if (th === ts || th === tb) DZ = -DZ;
+                else if (th === tl) DX = -DX;
+                else if (th === tsl) { const sin = DZ / DX, gam = Math.abs((sw - sin) / (sw + sin)); ld += Math.log(gam + 1e-12); DX = -DX; }
+              }
+              const lg = Math.max(-10, Math.min(0, Math.log10(Math.abs(ld / 60) + 1e-10)));
+              v[j * N + i] = (lg + 10) / 10; mask[j * N + i] = T < 1 - d ? 1 : 0;
+            }
+            const c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d'), im = x.createImageData(N, N);
+            const interp = (tab, u) => { for (let k = 1; k < tab.length; k++) if (u <= tab[k][0]) { const a = tab[k - 1], b = tab[k]; return a[1] + (b[1] - a[1]) * (u - a[0]) / (b[0] - a[0]); } return 1; };
+            const R = [[0, 0], [0.746, 0.652], [1, 1]], G = [[0, 0], [0.365, 0.319], [0.746, 0.778], [1, 1]], B = [[0, 0], [0.365, 0.444], [1, 1]];
+            for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+              const k = j * N + i, o = ((N - 1 - j) * N + i) * 4, u = v[k];
+              if (mask[k]) { im.data[o] = im.data[o + 1] = im.data[o + 2] = 255; } else { im.data[o] = 255 * interp(R, u); im.data[o + 1] = 255 * interp(G, u); im.data[o + 2] = 255 * interp(B, u); }
+              im.data[o + 3] = 255;
+            }
+            x.putImageData(im, 0, 0);
+            return (this._g = { N, v, canvas: c });
+          },
+          _lambda() { const g = this._grid(), p = this.params; const i = Math.round((p.d + 1) / 2 * (g.N - 1)), j = Math.round((p.tau - 0.05) / 5.95 * (g.N - 1)); return g.v[Math.max(0, Math.min(g.N - 1, j)) * g.N + Math.max(0, Math.min(g.N - 1, i))] * 10 - 10; },
+          _ray() {
+            const { tau, d, x0 } = this.params, sk = tau / (1 - d); let x = x0, z = 0, dx = 1, dz = -1; const path = [[x, z]];
+            for (let n = 0; n < 120; n++) {
+              const o = [];
+              if (dz > 0) { const ts = -z / dz; if (ts > 1e-4) { const xs = x + dx * ts; if (xs >= -1 && xs <= 1) o.push([ts, 's', xs, 0]); } }
+              if (dx < 0) { const tl = (-1 - x) / dx; if (tl > 1e-4) { const zl = z + dz * tl; if (zl >= -tau && zl <= 0) o.push([tl, 'l', -1, zl]); } }
+              if (dz < 0) { const tb = (-tau - z) / dz; if (tb > 1e-4) { const xb = x + dx * tb; if (xb >= -1 && xb <= d) o.push([tb, 'b', xb, -tau]); } }
+              const den = dz - sk * dx;
+              if (Math.abs(den) > 1e-5) { const tsl = (sk * (x - 1) - z) / den; if (tsl > 1e-4) { const xs = x + dx * tsl, zs = z + dz * tsl; if (xs >= d && xs <= 1 && zs >= -tau && zs <= 0) o.push([tsl, 'sl', xs, zs]); } }
+              if (!o.length) break;
+              o.sort((a, b) => a[0] - b[0]); const h = o[0]; x = h[2]; z = h[3]; path.push([x, z]);
+              if (h[1] === 's' || h[1] === 'b') dz = -dz; else if (h[1] === 'l') dx = -dx; else { dx = -dx; dz = -dz; }
+            }
+            return path;
+          },
           getTelemetry(frame) {
-            const prog = frame / 239;
-            const dScan = -0.85 + 1.65 * Math.sin(prog * Math.PI);
-            const tauScan = 0.95 + 3.95 * prog;
-            const bounces = Math.min(80, Math.floor(8 + frame * 0.35));
-            return `d = ${dScan.toFixed(2)}  |  τ = ${tauScan.toFixed(2)}  |  Bounces: ${bounces}`;
+            if (this.view !== 'live') return `Rendered from the real script  •  frame ${Math.round(frame * 39 / 159) + 1} / 40`;
+            const p = this.params; return `d = ${p.d.toFixed(2)}  |  depth τ = ${p.tau.toFixed(2)}  |  slope τ/(1−d) = ${(p.tau / (1 - p.d)).toFixed(2)}  |  x0 = ${p.x0.toFixed(2)}  |  log10(−λ) = ${this._lambda().toFixed(2)}${p.tau < 1 - p.d ? '  |  subcritical (no attractor)' : ''}`;
           },
           render(ctx, w, h, frame) {
-            const prog = frame / 239;
-            const dScan = -0.85 + 1.65 * Math.sin(prog * Math.PI);
-            const tauScan = Math.max(1.05 - dScan, 0.95 + 3.95 * prog);
-            const bounces = Math.min(80, Math.floor(8 + frame * 0.35));
-
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, w, h);
-
-            const isNarrow = w < 480;
-            const outerPad = isNarrow ? 10 : 16;
-            const topAreaH = h * 0.41;
-            const botAreaY = topAreaH + (isNarrow ? 10 : 14);
-            const botAreaH = h - botAreaY - outerPad;
-
-            // =============================================================
-            // TOP ROW: 1. Master Convergence Landscape [Fig. 2] & 2. Ray Solver
-            // =============================================================
-            const colGap = isNarrow ? 16 : 22;
-            const leftW = (w - outerPad * 2 - colGap) * 0.52;
-            const rightW = (w - outerPad * 2 - colGap) * 0.48;
-            const leftX = outerPad;
-            const rightX = outerPad + leftW + colGap;
-
-            // --- TOP-LEFT: Convergence Landscape ---
-            const lPadL = isNarrow ? 26 : 32;
-            const lPadR = isNarrow ? 34 : 42; // Room for vertical colourbar
-            const lPadT = isNarrow ? 22 : 26;
-            const lPadB = isNarrow ? 24 : 28;
-            const lPlotW = Math.max(60, leftW - lPadL - lPadR);
-            const lPlotH = Math.max(60, topAreaH - lPadT - lPadB);
-
-            ctx.fillStyle = '#0f172a';
-            ctx.textAlign = 'center';
-            ctx.font = `700 ${isNarrow ? 9.5 : 11}px Inter, sans-serif`;
-
-            // Draw precomputed bone heatmap
-            ctx.drawImage(M05_LYAP_BUFFER, leftX + lPadL, lPadT, lPlotW, lPlotH);
-            ctx.strokeStyle = '#1e293b';
-            ctx.lineWidth = 1.0;
-            ctx.strokeRect(leftX + lPadL, lPadT, lPlotW, lPlotH);
-
-            function mapLyapX(dv) { return leftX + lPadL + lPlotW * ((dv + 1.0) * 0.5); }
-            function mapLyapY(tv) { return lPadT + lPlotH * (1.0 - tv / 6.0); }
-
-            // Subcritical boundary line tau = 1 - d
-            ctx.strokeStyle = '#64748b';
-            ctx.lineWidth = 1.0;
-            ctx.beginPath();
-            ctx.moveTo(mapLyapX(-1.0), mapLyapY(2.0));
-            ctx.lineTo(mapLyapX(1.0), mapLyapY(0.0));
-            ctx.stroke();
-
-            // Resonance mode labels with a thin light halo (no boxes)
-            const labels = [
-              { txt: 'corner', d: -0.52, t: 0.55 },
-              { txt: '(3,1)', d: 0.58, t: 3.10 },
-              { txt: '(2,1)', d: 0.29, t: 2.25 },
-              { txt: '(1,1)', d: 0.00, t: 1.35 },
-              { txt: '(2,3)', d: -0.35, t: 1.85 },
-              { txt: '(1,3)', d: -0.45, t: 2.65 },
-              { txt: '(1,2)', d: 0.72, t: 1.55 }
-            ];
-            ctx.font = `700 ${isNarrow ? 7.5 : 8.5}px "JetBrains Mono", monospace`;
-            labels.forEach(lb => {
-              const lx = mapLyapX(lb.d);
-              const ly = mapLyapY(lb.t);
-              ctx.lineJoin = 'round';
-              ctx.lineWidth = 2.6;
-              ctx.strokeStyle = 'rgba(248, 250, 252, 0.9)';
-              ctx.strokeText(lb.txt, lx, ly + 2);
-              ctx.fillStyle = '#0f172a';
-              ctx.fillText(lb.txt, lx, ly + 2);
-            });
-
-            // (scan dot removed per review; the scan position is reported in the readout below the figure)
-
-            // Axes ticks for convergence landscape
-            ctx.fillStyle = '#334155';
-            ctx.font = `500 ${isNarrow ? 7.5 : 8.5}px "JetBrains Mono", monospace`;
-            ctx.textAlign = 'right';
-            [0, 2, 4, 6].forEach(tv => {
-              ctx.fillText(tv.toString(), leftX + lPadL - 4, mapLyapY(tv) + 3);
-            });
-            ctx.textAlign = 'center';
-            [-1, 0, 1].forEach(dv => {
-              ctx.fillText(dv.toString(), mapLyapX(dv), lPadT + lPlotH + 11);
-            });
-            ctx.font = `600 ${isNarrow ? 8 : 9}px Inter, sans-serif`;
-            ctx.fillText('d ∈ [-1, 1]', leftX + lPadL + lPlotW * 0.5, lPadT + lPlotH + 21);
-
-            // Well-spaced vertical colourbar on right of convergence panel
-            const cbX = leftX + lPadL + lPlotW + 6;
-            const cbW = 6;
-            const cbGrad = ctx.createLinearGradient(0, lPadT + lPlotH, 0, lPadT);
-            cbGrad.addColorStop(0.0, 'rgb(0,0,0)');
-            cbGrad.addColorStop(0.35, 'rgb(84,84,116)');
-            cbGrad.addColorStop(0.7, 'rgb(167,199,199)');
-            cbGrad.addColorStop(1.0, 'rgb(255,255,255)');
-            ctx.fillStyle = cbGrad;
-            ctx.fillRect(cbX, lPadT, cbW, lPlotH);
-            ctx.strokeStyle = '#334155';
-            ctx.lineWidth = 0.7;
-            ctx.strokeRect(cbX, lPadT, cbW, lPlotH);
-
-            ctx.textAlign = 'left';
-            ctx.font = `500 7px "JetBrains Mono", monospace`;
-            ctx.fillText('0', cbX + cbW + 2, lPadT + 5);
-            ctx.fillText('-5', cbX + cbW + 2, lPadT + lPlotH * 0.5 + 2);
-            ctx.fillText('-10', cbX + cbW + 2, lPadT + lPlotH);
-
-            // --- TOP-RIGHT: Synchronised Physical Fluid Ray Solver ---
-            const rPadL = isNarrow ? 12 : 16;
-            const rPadR = isNarrow ? 10 : 14;
-            const rPadT = isNarrow ? 22 : 26;
-            const rPadB = isNarrow ? 24 : 28;
-            const rPlotW = Math.max(60, rightW - rPadL - rPadR);
-            const rPlotH = Math.max(60, topAreaH - rPadT - rPadB);
-
-            ctx.fillStyle = '#0f172a';
-            ctx.textAlign = 'center';
-            ctx.font = `700 ${isNarrow ? 9.5 : 11}px Inter, sans-serif`;
-
-            function drawTrapezoidWindow(bx, by, bw, bh, dVal, tauVal, numSteps, showTitle, labelStr, showBounceHeader) {
-              // Dedicated header strip above basin so zero text ever overlaps basin lines!
-              const headerH = showTitle ? (isNarrow ? 24 : 26) : 0;
-              const innerY = by + headerH;
-              const innerH = Math.max(24, bh - headerH);
-
-              if (showTitle) {
-                ctx.fillStyle = '#0f172a';
-                ctx.textAlign = 'left';
-                ctx.font = `700 ${isNarrow ? 7.5 : 8.5}px Inter, sans-serif`;
-                ctx.fillText(labelStr, bx + 2, by + 9);
-                if (showBounceHeader) {
-                  ctx.fillStyle = '#0284c7';
-                  ctx.font = `600 ${isNarrow ? 7.2 : 8}px "JetBrains Mono", monospace`;
-                  ctx.fillText(`Bounces: ${numSteps}`, bx + 2, by + 19);
-                }
-              }
-
-              const padIn = 4;
-              const wx = bx + padIn;
-              const wy = innerY + padIn;
-              const ww = bw - padIn * 2;
-              const wh = innerH - padIn * 2;
-
-              function mx(xv) { return wx + ww * ((xv + 1.0) * 0.5); }
-              function mz(zv) { return wy + wh * (-zv / tauVal); }
-
-              // Subtle fluid interior fill
-              ctx.fillStyle = 'rgba(241, 245, 249, 0.75)';
-              ctx.beginPath();
-              ctx.moveTo(mx(-1.0), mz(0.0));
-              ctx.lineTo(mx(dVal), mz(0.0));
-              ctx.lineTo(mx(1.0), mz(-tauVal));
-              ctx.lineTo(mx(-1.0), mz(-tauVal));
-              ctx.closePath();
-              ctx.fill();
-              ctx.save();
-              ctx.beginPath();
-              ctx.moveTo(mx(-1.0), mz(0.0)); ctx.lineTo(mx(dVal), mz(0.0)); ctx.lineTo(mx(1.0), mz(-tauVal)); ctx.lineTo(mx(-1.0), mz(-tauVal));
-              ctx.closePath();
-              ctx.clip();
-
-              // Trace trajectory
-              const pts = traceTrapezoid(dVal, tauVal, -0.35, 0.0, 1.0, -1.0, numSteps);
-              const split = Math.min(Math.floor(numSteps * 0.55), pts.length - 1);
-
-              // Dashed grey transient web
-              if (split > 0) {
-                ctx.save();
-                ctx.setLineDash([2.5, 2]);
-                ctx.strokeStyle = '#94a3b8';
-                ctx.lineWidth = 0.75;
-                ctx.beginPath();
-                for (let i = 0; i <= split; i++) {
-                  const px = mx(pts[i][0]);
-                  const py = mz(pts[i][1]);
-                  if (i === 0) ctx.moveTo(px, py);
-                  else ctx.lineTo(px, py);
-                }
-                ctx.stroke();
-                ctx.restore();
-              }
-
-              // Solid black converged attractor loop
-              if (pts.length - 1 > split) {
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = 1.45;
-                ctx.beginPath();
-                for (let i = split; i < pts.length; i++) {
-                  const px = mx(pts[i][0]);
-                  const py = mz(pts[i][1]);
-                  if (i === split) ctx.moveTo(px, py);
-                  else ctx.lineTo(px, py);
-                }
-                ctx.stroke();
-              }
-
-              ctx.restore();
-              // Bold trapezoidal boundary
-              ctx.strokeStyle = '#000000';
-              ctx.lineWidth = 1.7;
-              ctx.beginPath();
-              ctx.moveTo(mx(-1.0), mz(0.0));
-              ctx.lineTo(mx(dVal), mz(0.0));
-              ctx.lineTo(mx(1.0), mz(-tauVal));
-              ctx.lineTo(mx(-1.0), mz(-tauVal));
-              ctx.closePath();
-              ctx.stroke();
-
-              // Red leading ray vertex dot
-              const last = pts[pts.length - 1];
-              ctx.fillStyle = '#ef4444';
-              ctx.beginPath();
-              ctx.arc(mx(last[0]), mz(last[1]), 2.6, 0, Math.PI * 2);
-              ctx.fill();
-            }
-
-            // Draw synchronized top-right solver
-            drawTrapezoidWindow(rightX + rPadL, rPadT, rPlotW, rPlotH, dScan, tauScan, bounces, false, '', false);
-            ctx.fillStyle = '#334155';
-            ctx.textAlign = 'center';
-            ctx.font = `500 ${isNarrow ? 7.5 : 8.5}px "JetBrains Mono", monospace`;
-            ctx.fillText(`d=${dScan.toFixed(2)} | τ=${tauScan.toFixed(2)}`, rightX + rPadL + rPlotW * 0.5, rPadT + rPlotH + 11);
-            ctx.font = `600 ${isNarrow ? 8 : 9}px Inter, sans-serif`;
-            ctx.fillText(`Active Bounces: ${bounces}`, rightX + rPadL + rPlotW * 0.5, rPadT + rPlotH + 21);
-
-            // =============================================================
-            // BOTTOM 2x3 SUB-GRID: All 6 Resonance Windows
-            // =============================================================
-            const modes = [
-              { title: '(1,1) Primary (d=0.0)', d: 0.00, tau: 1.35 },
-              { title: '(2,1) Twin-Basin (d=0.29)', d: 0.29, tau: 2.25 },
-              { title: '(3,1) Triple-Loop (d=0.58)', d: 0.58, tau: 2.75 },
-      { title: '(1,2) Steep-Focus (d=0.18)', d: 0.18, tau: 1.15 },
-      { title: '(2,2) Quad-Pocket (d=0.42)', d: 0.42, tau: 1.85 },
-      { title: '(3,2) High-Order (d=0.65)', d: 0.65, tau: 2.45 }
-    ];
-
-    const _outerPad = typeof outerPad !== 'undefined' ? outerPad : (isNarrow ? 10 : 16);
-    const _topAreaH = typeof topAreaH !== 'undefined' ? topAreaH : h * 0.44;
-    const gridGapX = isNarrow ? 8 : 12;
-    const gridGapY = isNarrow ? 8 : 12;
-    const gridTop = _outerPad + _topAreaH + (isNarrow ? 18 : 22);
-    const gridH = Math.max(120, h - gridTop - _outerPad);
-    const cellW = (w - _outerPad * 2 - gridGapX * 2) / 3;
-    const cellH = (gridH - gridGapY) / 2;
-
-    for (let i = 0; i < modes.length; i++) {
-      const col = i % 3;
-      const row = Math.floor(i / 3);
-      const cx = _outerPad + col * (cellW + gridGapX);
-      const cy = gridTop + row * (cellH + gridGapY);
-      const m = modes[i];
-      drawTrapezoidWindow(cx, cy, cellW, cellH, m.d, m.tau, bounces, true, m.title, false);
-    }
-  }
-},
+            if (this.view === 'fast') { drawFrameSeq(ctx, w, h, 'm05_fast', 40, frame * 39 / 159); return; }
+            if (this.view === 'eight') { drawFrameSeq(ctx, w, h, 'm05_eight', 40, frame * 39 / 159); return; }
+            const p = this.params, g = this._grid(), small = w < 440;
+            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+            const padL = small ? 46 : 56, padR = small ? 14 : 22, plotW = w - padL - padR;
+            const barBand = 34, axisH = 30, top = 8, gap = 12, bottomAxis = 32;
+            const avail = h - top - axisH - barBand - gap - bottomAxis - 6, h1 = avail * 0.56, h2 = avail * 0.44;
+            const fontS = `500 ${small ? 8.5 : 9.5}px "JetBrains Mono", monospace`, fontL = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`;
+            // ---- panel 1: convergence landscape ----
+            const x0 = padL, y0 = top;
+            ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(g.canvas, x0, y0, plotW, h1);
+            const px = (d) => x0 + plotW * (d + 1) / 2, py = (t) => y0 + h1 * (1 - t / 6);
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, plotW, h1);
+            ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, plotW, h1); ctx.clip();
+            ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(15,23,42,0.65)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px(-1), py(2)); ctx.lineTo(px(1), py(0)); ctx.stroke(); ctx.setLineDash([]);
+            ctx.font = `700 ${small ? 8.5 : 9.5}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2.5;
+            [['corner', -0.5, 0.3], ['(1,1)', 0, 1.5], ['(2,1)', 0.29, 0.85], ['(3,1)', 0.58, 0.54], ['(2,3)', -0.35, 2.15], ['(1,2)', 0.82, 4.06], ['(1,3)', -0.45, 3.55]].forEach(([s, a, b]) => { ctx.strokeText(s, px(a), py(b)); ctx.fillText(s, px(a), py(b)); });
+            ctx.beginPath(); ctx.arc(px(p.d), py(p.tau), 6, 0, 6.2832); ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.font = fontS;
+            ctx.textAlign = 'right'; for (let t = 0; t <= 6; t += 1) { ctx.beginPath(); ctx.moveTo(x0 - 4, py(t)); ctx.lineTo(x0, py(t)); ctx.stroke(); ctx.fillText(String(t), x0 - 7, py(t) + 3); }
+            ctx.textAlign = 'center'; [-1, -0.5, 0, 0.5, 1].forEach((d) => { ctx.beginPath(); ctx.moveTo(px(d), y0 + h1); ctx.lineTo(px(d), y0 + h1 + 4); ctx.stroke(); ctx.fillText(d.toFixed(1), px(d), y0 + h1 + 15); });
+            ctx.font = fontL; ctx.fillText('d', x0 + plotW / 2, y0 + h1 + 27);
+            ctx.save(); ctx.translate(11, y0 + h1 / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('τ', 0, 0); ctx.restore();
+            // colour bar below the axis, on the dark title-style band
+            const by = y0 + h1 + axisH; ctx.fillStyle = '#0f172a'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, by, plotW, barBand - 4, 6); else ctx.rect(x0, by, plotW, barBand - 4); ctx.fill();
+            const cbw = plotW * 0.72, cbx = x0 + (plotW - cbw) / 2; const cg = ctx.createLinearGradient(cbx, 0, cbx + cbw, 0); for (let k = 0; k <= 10; k++) { const u = k / 10; const r = u < 0.746 ? 0.652 * u / 0.746 : 0.652 + 0.348 * (u - 0.746) / 0.254, gg = u < 0.365 ? 0.319 * u / 0.365 : u < 0.746 ? 0.319 + 0.459 * (u - 0.365) / 0.381 : 0.778 + 0.222 * (u - 0.746) / 0.254, bb = u < 0.365 ? 0.444 * u / 0.365 : 0.444 + 0.556 * (u - 0.365) / 0.635; cg.addColorStop(u, `rgb(${Math.round(255 * Math.min(1, u * 0.875 + (u > 0.75 ? 0.0 : 0)) * 0 + 255 * (r))},${Math.round(255 * gg)},${Math.round(255 * bb)})`); }
+            ctx.fillStyle = cg; ctx.fillRect(cbx, by + 5, cbw, 8); ctx.fillStyle = '#cbd5e1'; ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`; ctx.textAlign = 'center';
+            [-10, -8, -6, -4, -2, 0].forEach((v) => ctx.fillText(String(v), cbx + cbw * (v + 10) / 10, by + 24)); ctx.textAlign = 'left'; ctx.fillText('log10(−λ)', x0 + 8, by + 13);
+            // ---- panel 2: ray solver ----
+            const y2 = by + barBand + gap, tau = p.tau;
+            const qx = (x) => x0 + plotW * (x + 1) / 2, qz = (z) => y2 + h2 * (-z / tau) * 0.98 + h2 * 0.01;
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.strokeRect(x0, y2, plotW, h2);
+            ctx.save(); ctx.beginPath(); ctx.rect(x0, y2, plotW, h2); ctx.clip();
+            const path = this._ray(); ctx.strokeStyle = 'rgba(30,41,59,0.8)'; ctx.lineWidth = 0.8; ctx.lineJoin = 'round'; ctx.beginPath(); path.forEach((q, i) => { if (i === 0) ctx.moveTo(qx(q[0]), qz(q[1])); else ctx.lineTo(qx(q[0]), qz(q[1])); }); ctx.stroke();
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(1), qz(0)); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(-1), qz(-tau)); ctx.lineTo(qx(p.d), qz(-tau)); ctx.lineTo(qx(1), qz(0)); ctx.stroke();
+            ctx.beginPath(); ctx.arc(qx(p.x0), qz(0), 5, 0, 6.2832); ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.restore();
+            ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.font = fontS; ctx.textAlign = 'center';
+            [-1, -0.5, 0, 0.5, 1].forEach((x) => { ctx.beginPath(); ctx.moveTo(qx(x), y2 + h2); ctx.lineTo(qx(x), y2 + h2 + 4); ctx.stroke(); ctx.fillText(x.toFixed(1), qx(x), y2 + h2 + 15); });
+            ctx.textAlign = 'right'; [0, -tau / 2, -tau].forEach((z) => { ctx.beginPath(); ctx.moveTo(x0 - 4, qz(z)); ctx.lineTo(x0, qz(z)); ctx.stroke(); ctx.fillText(z.toFixed(2), x0 - 7, qz(z) + 3); });
+            ctx.textAlign = 'center'; ctx.font = fontL; ctx.fillText('x', x0 + plotW / 2, y2 + h2 + 28);
+            ctx.save(); ctx.translate(11, y2 + h2 / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('z', 0, 0); ctx.restore();
+          }
+        },
 
   /* =================================================================
    * MODULE 06: Deep-Water Wave Dispersion (wave_dispersion.py)
@@ -7445,13 +6996,18 @@ const MODULES = [
       'Radko, T. (2013). Double-Diffusive Convection. Cambridge University Press.',
       'Schmitt, R. W. (1994). Double diffusion in oceanography. Annual Review of Fluid Mechanics, 26, 255-285.'
     ],
-    options: [{ id: 'S', label: 'Salinity' }, { id: 'T', label: 'Temperature' }, { id: 'W', label: 'Vorticity' }],
-    optionLabel: 'Field',
+    options: [{ id: 'S', label: 'Salinity' }, { id: 'T', label: 'Temperature' }, { id: 'W', label: 'Vorticity' }, { id: 'T4', label: 'T4 512\u00b2' }, { id: 'L4', label: 'L4 1024\u00b2' }, { id: 'A100', label: 'A100 2048\u00b2' }],
+    optionLabel: 'View',
     view: 'S',
-    panelTitle() { return ({ S: 'Salinity S (total field)', T: 'Temperature T (total field)', W: 'Vorticity \u03c9 (flow structure)' })[this.view]; },
-    getTelemetry(frame) { return `t = ${(frame / 239 * 14).toFixed(1)}  |  \u03c4 = \u03ba_S/\u03ba_T = 0.1  |  768 \u00d7 768  |  grid mean not shown`.replace('  |  grid mean not shown', ''); },
+    panelTitle() { return ({ S: 'Salinity S (768\u00b2 CPU run)', T: 'Temperature T (768\u00b2 CPU run)', W: 'Vorticity \u03c9 (768\u00b2 CPU run)', T4: 'Salinity S, Colab T4 GPU (512\u00b2, float32)', L4: 'Salinity S, Colab L4 GPU (1024\u00b2, float32)', A100: 'Salinity S, Colab A100 GPU (2048\u00b2, float64)' })[this.view]; },
+    getTelemetry(frame) {
+      const d = SALT_DIAG[({ S: 'CPU768', T: 'CPU768', W: 'CPU768' })[this.view] || this.view];
+      const u = Math.min(1, frame / 239) * (d.n - 1), i0 = Math.floor(u), i1 = Math.min(d.n - 1, i0 + 1), f = u - i0;
+      const L = (a) => a[i0] + (a[i1] - a[i0]) * f;
+      return `t = ${L(d.t).toFixed(2)}  |  mixing layer h = ${L(d.h).toFixed(3)}  |  growth dh/dt = ${L(d.g).toFixed(3)} per unit time  |  ${d.grid}\u00b2 ${d.prec}  |  ${d.gpu}  |  \u03c4 = 0.1`;
+    },
     render(ctx, w, h, frame) {
-      const id = ({ S: 'm10', T: 'm10t', W: 'm10w' })[this.view], n = ({ S: 120, T: 61, W: 61 })[this.view];
+      const id = ({ S: 'm10', T: 'm10t', W: 'm10w', T4: 'm10_t4', L4: 'm10_l4', A100: 'm10_a100' })[this.view], n = ({ S: 120, T: 61, W: 61, T4: 60, L4: 60, A100: 60 })[this.view];
       const barH = 36;
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
       ctx.save(); drawFrameCrops(ctx, w, h - barH, id, n, frame * (n - 1) / 239, [{ sx: 0, sy: 0, sw: 1, sh: 1 }]); ctx.restore();
@@ -7464,7 +7020,7 @@ const MODULES = [
       ctx.fillStyle = '#0f172a'; ctx.font = '500 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
       const labs = this.view === 'W' ? ['\u2212', '0', '+'] : ['0', '0.5', '1'];
       ctx.fillText(labs[0], bx, by + 20); ctx.fillText(labs[1], bx + bw / 2, by + 20); ctx.fillText(labs[2], bx + bw, by + 20);
-      ctx.textAlign = 'right'; ctx.fillText(this.view === 'W' ? '\u03c9' : this.view === 'S' ? 'S' : 'T', bx - 6, by + 8);
+      ctx.textAlign = 'right'; ctx.fillText(this.view === 'W' ? '\u03c9' : this.view === 'T' ? 'T' : 'S', bx - 6, by + 8);
     }
   },
   {
@@ -7519,6 +7075,7 @@ const MODULES = [
           <div class="sp-row" style="margin-top:10px">
             <select class="sp-sel" data-sp="lang" aria-label="Language">${LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select>
             <label class="sp-chk"><input type="checkbox" data-sp="ts" checked /> Timestamps</label>
+            <label class="sp-chk" title="Opens a second microphone stream for the pitch-sensitive waveform. Some phones cannot transcribe while it is open."><input type="checkbox" data-sp="meter" /> Pitch meter</label>
             <label class="sp-chk"><input type="checkbox" data-sp="cap" checked /> Capitalise sentences</label>
           </div>
           <textarea class="sp-text" data-sp="text" spellcheck="true" placeholder="Your transcript appears here. You can also type or correct text directly."></textarea>
@@ -7533,8 +7090,10 @@ const MODULES = [
           <p class="sp-note">Privacy: in Chrome and Edge the browser sends microphone audio to its own speech service to produce the text; nothing is sent to this site. For private, offline transcription of recordings, with timestamped segments, use the faster-whisper script (Inspect .py / Download).</p>
         </div>`;
       const $ = (k) => host.querySelector(`[data-sp="${k}"]`);
-      const el = { rec: $('rec'), dot: $('dot'), status: $('status'), lang: $('lang'), ts: $('ts'), cap: $('cap'), text: $('text'), interim: $('interim'), count: $('count'), wave: $('wave') };
-      let rec = null, on = false, t0 = 0, segs = [];
+      const el = { rec: $('rec'), dot: $('dot'), status: $('status'), lang: $('lang'), ts: $('ts'), meter: $('meter'), cap: $('cap'), text: $('text'), interim: $('interim'), count: $('count'), wave: $('wave') };
+      let rec = null, on = false, t0 = 0, segs = [], gotResult = false, meterWanted = false, watchdog = 0;
+      const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      el.meter.checked = !mobile;
       const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
       const srtT = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60), ms = Math.floor((s % 1) * 1000); const p = (n, l = 2) => String(n).padStart(l, '0'); return `${p(h)}:${p(m)}:${p(x)},${p(ms, 3)}`; };
       const words = () => (el.text.value.trim().match(/\S+/g) || []).length;
@@ -7596,61 +7155,109 @@ const MODULES = [
         try {
           const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
           wv.ac = new AC(); wv.stream = stream;
-          const src = wv.ac.createMediaStreamSource(stream); wv.an = wv.ac.createAnalyser(); wv.an.fftSize = 512; wv.an.smoothingTimeConstant = 0.55;
-          src.connect(wv.an); wv.buf = new Uint8Array(wv.an.fftSize);
+          const src = wv.ac.createMediaStreamSource(stream); wv.an = wv.ac.createAnalyser(); wv.an.fftSize = 2048; wv.an.smoothingTimeConstant = 0.5;
+          src.connect(wv.an); wv.buf = new Float32Array(wv.an.fftSize); wv.spec = new Uint8Array(wv.an.frequencyBinCount); wv.loud = 0;
           if (wv.ac.state === 'suspended') { try { wv.ac.resume().catch(() => {}); } catch (_) {} }
         } catch (_) { wv.an = null; }
       }
       function closeMeter() {
         try { wv.stream && wv.stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
         try { wv.ac && wv.ac.close(); } catch (_) {}
-        wv.stream = null; wv.ac = null; wv.an = null;
+        wv.stream = null; wv.ac = null; wv.an = null; wv.pitch = 0; wv.hue = 0.5;
+      }
+      // fundamental frequency by normalised autocorrelation (70-500 Hz), returns 0 when unvoiced
+      function detectPitch() {
+        const b = wv.buf, sr = wv.ac.sampleRate, N = 1024; wv.an.getFloatTimeDomainData(b);
+        let e = 0; for (let i = 0; i < N; i++) e += b[i] * b[i];
+        if (e / N < 2.5e-5) return 0;
+        const lo = Math.floor(sr / 500), hi = Math.min(Math.floor(sr / 70), N - 1);
+        let best = 0, bl = 0;
+        for (let l = lo; l <= hi; l++) { let s = 0; for (let i = 0; i < N; i++) s += b[i] * b[i + l]; if (s > best) { best = s; bl = l; } }
+        if (!bl || best / e < 0.45) return 0;
+        return sr / bl;
       }
       function drawWave() {
         const c = el.wave, r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (r.width > 10) { const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } }
-        const x = wv.ctx, w = c.width, h = c.height; wv.t += 0.045;
+        const x = wv.ctx, w = c.width, h = c.height; wv.t += 0.045; wv.n = (wv.n || 0) + 1;
         let lv = 0;
-        if (wv.an) { wv.an.getByteTimeDomainData(wv.buf); let s = 0; for (let i = 0; i < wv.buf.length; i++) { const d = (wv.buf[i] - 128) / 128; s += d * d; } lv = Math.min(1, Math.sqrt(s / wv.buf.length) * 9); }
-        else if (on) lv = wv.act;                         // fallback: drive from recognition activity
+        const bars = 61, mid = (bars - 1) / 2;
+        if (!wv.bandAmp) { wv.bandAmp = new Float32Array(bars); wv.pitch = 0; wv.hue = 0.5; }
+        if (wv.an) {
+          if (wv.n % 3 === 0) { const f0 = detectPitch(); if (f0) { wv.pitch = wv.pitch ? wv.pitch * 0.6 + f0 * 0.4 : f0; wv.pitchAge = 0; } else wv.pitchAge = (wv.pitchAge || 0) + 1; if (wv.pitchAge > 6) wv.pitch = 0; }
+          wv.an.getByteFrequencyData(wv.spec);
+          const sr = wv.ac.sampleRate, binHz = sr / wv.an.fftSize; let s = 0;
+          for (let i = 0; i < 1024; i++) { const d = wv.buf[i]; s += d * d; }
+          lv = Math.min(1, Math.sqrt(s / 1024) * 9);
+          // each bar listens to one log-spaced frequency band: 90 Hz at the centre to 4 kHz at the edges
+          for (let i = 0; i < bars; i++) {
+            const u = Math.abs(i - mid) / mid, f1 = 90 * Math.pow(4000 / 90, u), f2 = 90 * Math.pow(4000 / 90, Math.min(1, u + 1 / mid));
+            const k1 = Math.max(1, Math.floor(f1 / binHz)), k2 = Math.max(k1 + 1, Math.ceil(f2 / binHz)); let m = 0;
+            for (let k = k1; k <= k2 && k < wv.spec.length; k++) m = Math.max(m, wv.spec[k]);
+            const a = Math.pow(m / 255, 1.6);
+            wv.bandAmp[i] += (a - wv.bandAmp[i]) * 0.45;
+          }
+          const targetHue = wv.pitch ? Math.min(1, Math.max(0, Math.log2(wv.pitch / 80) / Math.log2(500 / 80))) : wv.hue;
+          wv.hue += (targetHue - wv.hue) * 0.15;
+        } else if (on) { lv = wv.act; for (let i = 0; i < bars; i++) wv.bandAmp[i] *= 0.9; }
         wv.act *= 0.94;
         wv.level += (lv - wv.level) * 0.35;
-        const H = wv.hist; for (let i = H.length - 1; i > 0; i--) H[i] = H[i - 1] * 0.955 + H[Math.max(0, i - 1)] * 0.0; H[0] = wv.level;
+        const H = wv.hist; for (let i = H.length - 1; i > 0; i--) H[i] = H[i - 1] * 0.955; H[0] = wv.level;
         x.clearRect(0, 0, w, h);
-        const bars = 61, mid = (bars - 1) / 2, gap = w / (bars + 1), bw = Math.max(2, gap * 0.52);
-        const grad = x.createLinearGradient(0, 0, w, 0); grad.addColorStop(0, '#38bdf8'); grad.addColorStop(0.5, '#a78bfa'); grad.addColorStop(1, '#f472b6');
+        const gap = w / (bars + 1), bw = Math.max(2, gap * 0.52);
+        // colour follows pitch: low voices cool blue, high voices warm pink
+        const hue = Math.round(205 + wv.hue * 135);
+        const grad = x.createLinearGradient(0, 0, w, 0); grad.addColorStop(0, `hsl(${hue - 40},90%,62%)`); grad.addColorStop(0.5, `hsl(${hue},90%,68%)`); grad.addColorStop(1, `hsl(${hue + 30},90%,64%)`);
         x.fillStyle = grad;
         for (let i = 0; i < bars; i++) {
           const d = Math.abs(i - mid), u = d / mid;
           const idle = 0.07 + 0.05 * Math.sin(wv.t * 2 + i * 0.5) * (1 - u * 0.6);
-          const live = H[Math.min(H.length - 1, Math.round(d * 1.0))] * Math.exp(-2.2 * u * u) * (0.75 + 0.25 * Math.sin(wv.t * 7 + i * 0.9));
+          const disp = H[Math.min(H.length - 1, Math.round(d))] * Math.exp(-2.2 * u * u);
+          const live = wv.an ? Math.max(wv.bandAmp[i] * 0.95, disp * 0.55) : disp * (0.75 + 0.25 * Math.sin(wv.t * 7 + i * 0.9));
           const amp = Math.max(idle, on ? live : idle);
           const bh = Math.max(3 * dpr, amp * h * 0.9), bx = gap * (i + 1) - bw / 2, by = (h - bh) / 2, rr = Math.min(bw / 2, bh / 2);
           x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, rr); else x.rect(bx, by, bw, bh); x.fill();
         }
+        x.fillStyle = '#94a3b8'; x.font = `${11 * dpr}px "JetBrains Mono", monospace`; x.textAlign = 'left';
+        x.fillText(wv.an ? (wv.pitch ? 'pitch ' + Math.round(wv.pitch) + ' Hz' : 'pitch: \u2014') : (el.meter && el.meter.checked ? '' : 'pitch meter off'), 8 * dpr, 15 * dpr);
         wv.raf = requestAnimationFrame(drawWave);
       }
-      if (typeof ResizeObserver !== 'undefined' || true) wv.raf = requestAnimationFrame(drawWave);
+      wv.raf = requestAnimationFrame(drawWave);
       async function start() {
         help.style.display = 'none';
-        if (!SR) { el.status.textContent = 'Speech recognition is not available in this browser.'; return; }
+        if (!SR) { const e0 = detectEnv(); el.status.textContent = 'Live transcription is not supported in ' + ({ firefox: 'Firefox', samsung: 'Samsung Internet', other: 'this browser' }[e0.br] || 'this browser') + '. Use Chrome, Edge or Safari; you can still type or paste text below.'; return; }
         if (window.isSecureContext === false) { showHelp('insecure'); el.status.textContent = 'Needs a secure (https) page.'; return; }
+        let permStream = null;
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           try {
             el.status.textContent = 'Asking for microphone permission…';
-            const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-            closeMeter(); await openMeter(st);
+            permStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           } catch (err) {
             showHelp(err && err.name === 'NotFoundError' ? 'nomic' : 'denied');
             el.status.textContent = 'Microphone not available.';
             return;
           }
         }
+        // Phones usually let only ONE capture use the microphone, so the transcriber gets it first: the permission
+        // stream is released now and the pitch meter (optional) reopens a stream only after recognition has started.
+        try { permStream && permStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+        closeMeter(); gotResult = false; meterWanted = el.meter.checked;
         rec = new SR();
         rec.lang = el.lang.value; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
         t0 = t0 || Date.now();
         rec.onspeechstart = () => { wv.act = 1; };
-        rec.onstart = () => { setOn(true); el.status.textContent = 'Listening… speak now.'; };
+        rec.onstart = () => {
+          setOn(true); el.status.textContent = 'Listening… speak now.';
+          if (meterWanted && !wv.an && navigator.mediaDevices) {
+            setTimeout(async () => {
+              if (!on) return;
+              try { const s2 = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } }); if (on) await openMeter(s2); else s2.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+            }, 600);
+            clearTimeout(watchdog);
+            // if the meter hears loud speech for a while but the browser returns no words, give the microphone back
+            watchdog = setTimeout(() => { if (on && wv.an && !gotResult && wv.level > 0.12) { closeMeter(); el.meter.checked = false; el.status.textContent = 'Pitch meter paused so your browser can transcribe (tick \u201cPitch meter\u201d to try again).'; try { rec.abort(); } catch (_) {} } }, 6000);
+          }
+        };
         rec.onresult = (ev) => {
           let interim = '';
           for (let i = ev.resultIndex; i < ev.results.length; i++) {
@@ -7666,13 +7273,14 @@ const MODULES = [
               }
             } else interim += r[0].transcript;
           }
-          wv.act = 1; el.interim.textContent = interim;
+          wv.act = 1; gotResult = true; el.interim.textContent = interim;
+          if (interim || el.text.value) el.status.textContent = 'Listening… words are being transcribed.';
           upd();
         };
         rec.onerror = (e) => {
           const m = { 'not-allowed': 'Microphone access was blocked. Allow it in your browser settings and try again.', 'service-not-allowed': 'The speech service is blocked in this browser.', 'no-speech': 'No speech heard, still listening…', 'audio-capture': 'No microphone found.', 'network': 'Network error reaching the speech service.' };
           el.status.textContent = m[e.error] || ('Error: ' + e.error);
-          if (e.error === 'audio-capture' && wv.an) { closeMeter(); el.status.textContent = 'Switching to recognition-only mode…'; return; }
+          if (e.error === 'audio-capture' && wv.an) { closeMeter(); el.meter.checked = false; el.status.textContent = 'Pitch meter paused so your browser can transcribe.'; return; }
           if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { on = false; setOn(false); showHelp(e.error === 'audio-capture' ? 'nomic' : e.error === 'service-not-allowed' ? 'service' : 'denied'); }
         };
         rec.onend = () => { el.interim.textContent = ''; if (on) { try { rec.start(); } catch (_) { setOn(false); } } else { setOn(false); el.status.textContent = 'Stopped.'; } };
@@ -7743,78 +7351,17 @@ const MODULES = [
     render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.6 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
   },
   {
-    id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Rigorous Caustic Hydrodynamic Suite: \u03c8, E\u2096, P and \u03c9_y", subtitle: "Four synchronised fields: caustic streamfunction, kinetic energy density, pressure and vorticity in the half-trapezoid.",
+    id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Rigorous Caustic Hydrodynamic Suite (One Field at a Time)", subtitle: "Four synchronised fields: caustic streamfunction, kinetic energy density, pressure and vorticity in the half-trapezoid.",
     aspectClass: 'aspect-[4/3.6] sm:aspect-[16/11]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
+    options: [{ id: 'psi', label: 'Stream function' }, { id: 'ek', label: 'Kinetic energy' }, { id: 'p', label: 'Spatial pressure' }, { id: 'w', label: 'Vorticity' }],
+    optionLabel: 'Field',
+    view: 'psi',
+    panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9_y(x, z, t)' })[this.view]; },
     getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm23', 40, f * 39 / 159); }
-  },
-  {
-    id: 'm24', num: '24', fileName: 'wave_attractor_limit_cycle_professional.py', badge: "Module 24 \u2022 Parabolic Limit Cycle", title: "Wave Attractor Limit Cycle in a Parabolic Channel (\u03c4 = 0.9)", subtitle: "Transient ray web converging onto the limit cycle. Use the buttons to trace the left characteristic map (launched down-left), the right characteristic map (down-right), or both together.",
-    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/10]', totalFrames: 420, fps: 24,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    options: [{ id: 'left', label: 'Left characteristic map' }, { id: 'right', label: 'Right characteristic map' }, { id: 'both', label: 'Both families' }],
-    optionLabel: 'Trace',
-    view: 'left',
-    panelTitle() { return 'Wave Attractor Limit Cycle in a Parabolic Channel (\u03c4 = 0.9): ' + ({ left: 'left characteristic map', right: 'right characteristic map', both: 'both characteristic families' })[this.view]; },
-    _trace(dirx) {
-      // same algorithm as the Python script: surface reflection, parabolic-wall reflection with the critical-slope rule
-      const tau = 0.9, x0 = 0.23, pts = [[x0, 0]];
-      let x = x0, z = 0, dx = dirx, dz = -1;
-      for (let n = 0; n < 260; n++) {
-        let tS = Infinity, tP = Infinity;
-        if (dz > 0) { const ts = -z / dz; if (ts > 1e-5) { const xs = x + dx * ts; if (xs >= -1 && xs <= 1) tS = ts; } }
-        const a = tau, b2 = 2 * tau * x * dx - dz, c = tau * x * x - tau - z, disc = b2 * b2 - 4 * a * c;
-        if (disc >= 0) { const sq = Math.sqrt(disc); const rs = [(-b2 + sq) / (2 * a), (-b2 - sq) / (2 * a)].filter((r) => r > 1e-5); if (rs.length) tP = Math.min(...rs); }
-        if (tS === Infinity && tP === Infinity) break;
-        if (tS < tP) { x += dx * tS; z = 0; dz = -1; }
-        else { x += dx * tP; z = -tau * (1 - x * x); if (Math.abs(2 * tau * x) > 1) dx = -dx; else dz = -dz; }
-        pts.push([x, z]);
-      }
-      return pts;
-    },
-    getTelemetry(frame) { const n = Math.min(260, Math.floor(this._prog(frame))); return `bounces = ${n}  |  \u03c4 = 0.9  |  launch X0 = 0.23  |  limit cycle reached after ~160 bounces`; },
-    _prog(frame) { return Math.max(0, (frame - 15) * 0.66); },
-    render(ctx, w, h, frame) {
-      this._tr = this._tr || { left: this._trace(-1), right: this._trace(1) };
-      const tau = 0.9, small = w < 440;
-      const padL = small ? 56 : 66, padR = 14, padT = 12, padB = small ? 56 : 62;
-      const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
-      const mx = (v) => x0 + (x1 - x0) * (v + 1.1) / 2.2, my = (v) => y0 + (y1 - y0) * (0.15 - v) / 1.2;
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
-      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1;
-      ctx.fillStyle = '#1e293b'; ctx.font = `500 ${small ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
-      ctx.textAlign = 'center';
-      [-1, -0.5, 0, 0.5, 1].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y1); ctx.lineTo(mx(v), y1 + 4); ctx.stroke(); ctx.fillText(v.toFixed(1), mx(v), y1 + 15); });
-      ctx.textAlign = 'right';
-      [-1, -0.75, -0.5, -0.25, 0].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0 - 4, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(2), x0 - 7, my(v) + 3); });
-      ctx.textAlign = 'center'; ctx.font = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`;
-      ctx.fillText('Stretched horizontal axis (x)', (x0 + x1) / 2, y1 + 30);
-      ctx.save(); ctx.translate(11, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Stretched vertical axis (Z)', 0, 0); ctx.restore();
-      ctx.save(); ctx.beginPath(); ctx.rect(x0 - 2, y0 - 2, x1 - x0 + 4, y1 - y0 + 4); ctx.clip();
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.beginPath();
-      for (let i = 0; i <= 200; i++) { const xv = -1 + i / 100; const px = mx(xv), py = my(-tau * (1 - xv * xv)); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
-      ctx.stroke(); ctx.beginPath(); ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0)); ctx.stroke();
-      const prog = this._prog(frame), n0 = Math.floor(prog), fr = prog - n0;
-      const families = this.view === 'both' ? ['left', 'right'] : [this.view];
-      families.forEach((fam, fi) => {
-        const P = this._tr[fam]; if (prog <= 0) return;
-        const tint = this.view === 'both' ? (fam === 'left' ? ['#9a3412', '#c2410c'] : ['#1d4ed8', '#1e40af']) : ['#000000', '#000000'];
-        const last = Math.min(P.length - 1, n0), split = 160;
-        const path = (a, b2) => { ctx.beginPath(); for (let i = a; i <= b2; i++) { const px = mx(P[i][0]), py = my(P[i][1]); if (i === a) ctx.moveTo(px, py); else ctx.lineTo(px, py); } };
-        let ex = P[last][0], ey = P[last][1];
-        if (last < P.length - 1) { ex += (P[last + 1][0] - P[last][0]) * fr; ey += (P[last + 1][1] - P[last][1]) * fr; }
-        ctx.strokeStyle = this.view === 'both' ? tint[0] : '#8b8b8b'; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.7; ctx.setLineDash([4, 3]);
-        path(0, Math.min(last, split));
-        if (last <= split) ctx.lineTo(mx(ex), my(ey));
-        ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-        if (last >= split) { ctx.strokeStyle = tint[1]; ctx.lineWidth = 2; path(split, last); ctx.lineTo(mx(ex), my(ey)); ctx.stroke(); }
-        ctx.fillStyle = tint[1]; ctx.beginPath(); ctx.arc(mx(ex), my(ey), 4.5, 0, 6.2832); ctx.fill();
-      });
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(0.23) - 4, my(0) - 4, 8, 8);
-      ctx.restore();
-      ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.textAlign = 'left'; ctx.fillStyle = '#334155';
-      ctx.fillText('\u25a1 wave source (X0)    - - transient web    \u2014 converged attractor', x0, h - 8);
+    render(ctx, w, h, f) {
+      const q = { psi: [0.03, 0.122, 0.47, 0.39], ek: [0.51, 0.122, 0.47, 0.39], p: [0.03, 0.578, 0.47, 0.412], w: [0.51, 0.578, 0.47, 0.412] }[this.view];
+      drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: 0.22, sy: 0.038, sw: 0.56, sh: 0.045, snap: true }, { sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
     }
   },
   {
@@ -7823,20 +7370,6 @@ const MODULES = [
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
     getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
     render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm32', 40, f * 39 / 159); }
-  },
-  {
-    id: 'm37', num: '37', fileName: 'wave_attractor_convergence_landscape.py', badge: "Module 37 \u2022 Convergence Landscape (300 \u00d7 300)", title: "Convergence Landscape: Fast 300 \u00d7 300 Version", subtitle: "Archived 300\u00d7300 convergence-landscape script with a scanning ray; the 750\u00d7750 version drives Module 05.",
-    aspectClass: 'aspect-[4/3.4] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
-    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm37', 40, f * 39 / 159); }
-  },
-  {
-    id: 'm38', num: '38', fileName: 'wave_attractor_glitch_fixing.py', badge: "Module 38 \u2022 Eight-Panel Convergence Matrix", title: "Eight-Panel Multi-Grid Convergence Script", subtitle: "Archived 8-panel version (the glitch-fixing script), kept in full.",
-    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
-    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm38', 40, f * 39 / 159); }
   },
 ];
 
@@ -7863,7 +7396,7 @@ function frameImg(id, i) {
   const load = () => { img.src = bases[rec.tried] + id + '/f' + String(i).padStart(2, '0') + '.jpg'; };
   img.onload = () => {
     rec.ok = true;
-    if (typeof simStates !== 'undefined') simStates.forEach((st) => { if (st.mod.id === id && st.ctx) renderSingleSimulation(st, true); });
+    if (typeof simStates !== 'undefined') simStates.forEach((st) => { if ((st.mod.id === id || id.indexOf(st.mod.id) === 0) && st.ctx) renderSingleSimulation(st, true); });
   };
   img.onerror = () => { rec.tried++; if (rec.tried < bases.length) load(); else rec.failed = true; };
   load();
@@ -7906,13 +7439,14 @@ function drawFrameCrops(ctx, w, h, id, n, pos, regions) {
   regions.forEach((r, i) => {
     const dw = dims[i][0] * sc, dh = dims[i][1] * sc, x = (w - dw) / 2;
     const draw = (img, al) => { ctx.globalAlpha = al; ctx.drawImage(img, r.sx * W, r.sy * H, dims[i][0], dims[i][1], x, y, dw, dh); ctx.globalAlpha = 1; };
-    if (a) draw(a, 1);
-    if (b && a && tt > 0.001 && i1 !== i0) draw(b, tt); else if (b && !a) draw(b, 1);
+    if (r.snap) { const s = (tt >= 0.5 && b) ? b : (a || b); if (s) draw(s, 1); }
+    else { if (a) draw(a, 1);
+    if (b && a && tt > 0.001 && i1 !== i0) draw(b, tt); else if (b && !a) draw(b, 1); }
     y += dh;
   });
 }
 const SECTIONS = [
-  { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm23', 'm24', 'm32', 'm37', 'm38'] },
+  { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm23', 'm32'] },
   { key: 'waves', label: 'Water Waves', ids: ['m06', 'm07'] },
   { key: 'double', label: 'Double Diffusion', ids: ['m10'] },
   { key: 'bh', label: 'Black Holes', ids: ['m09'] },
@@ -8285,12 +7819,12 @@ function buildModuleCards() {
       </div>
 
       <div class="p-4 sm:p-5 bg-slate-900/50 space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-          <span data-role="telemetry" class="text-sky-300 truncate">${escapeHtml(mod.getTelemetry(0))}</span>
+        <div class="flex flex-nowrap items-center justify-between gap-3 text-[11px] font-mono">
+          <span data-role="telemetry" tabindex="0" title="Scroll sideways to read the full line" class="text-sky-300 whitespace-nowrap overflow-x-auto min-w-0 flex-1" style="scrollbar-width:thin">${escapeHtml(mod.getTelemetry(0))}</span>
           <span data-role="frame-label" class="text-slate-400 shrink-0">Frame 1 / ${mod.totalFrames}</span>
         </div>
 
-        <div class="flex items-center gap-2.5">
+        <div data-role="play-row" class="flex items-center gap-2.5">
           <button type="button" data-action="toggle-play" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition-colors shrink-0">
             Pause
           </button>
@@ -8301,6 +7835,8 @@ function buildModuleCards() {
         </div>
 
         ${(mod.options && mod.options.length) ? `<div data-role="options-bar" class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-mono text-slate-400 shrink-0">${escapeHtml(mod.optionLabel || 'View')}:</span>${mod.options.map((o) => `<button type="button" data-option="${escapeHtml(o.id)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors">${escapeHtml(o.label)}</button>`).join('')}</div>` : ''}
+
+        ${(mod.controls && mod.controls.length) ? `<div data-role="controls-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2">${mod.controls.map((c) => `<label class="block text-[11px] font-mono text-slate-300"><span class="flex justify-between"><span>${escapeHtml(c.label)}</span><output data-ctl-out="${escapeHtml(c.id)}" class="text-sky-300"></output></span><input type="range" data-ctl="${escapeHtml(c.id)}" min="${c.min}" max="${c.max}" step="${c.step}" value="${mod.params[c.id]}" class="w-full accent-sky-400 cursor-pointer" /></label>`).join('')}</div>` : ''}
 
         ${refsHtml}
       </div>
@@ -8364,9 +7900,24 @@ function buildModuleCards() {
     optBtns.forEach((bt) => bt.addEventListener('click', () => {
       mod.view = bt.getAttribute('data-option');
       if (typeof mod.onView === 'function') mod.onView(mod.view, st);
-      paintOptions();
+      paintOptions(); applyViewUI();
       renderSingleSimulation(st, true);
     }));
+    const playRow = card.querySelector('[data-role="play-row"]'), ctlBar = card.querySelector('[data-role="controls-bar"]');
+    const applyViewUI = () => {
+      const v = mod.view || (mod.options && mod.options[0].id);
+      const isStatic = typeof mod.isStatic === 'function' && mod.isStatic(v);
+      if (playRow) playRow.style.display = isStatic ? 'none' : '';
+      if (ctlBar) ctlBar.style.display = (mod.controlViews || []).includes(v) ? '' : 'none';
+      if (isStatic) { st.playing = false; if (st.playBtn) st.playBtn.textContent = 'Play'; }
+    };
+    card.querySelectorAll('[data-ctl]').forEach((inp) => {
+      const id = inp.getAttribute('data-ctl'), c = mod.controls.find((q) => q.id === id), out = card.querySelector(`[data-ctl-out="${id}"]`);
+      const show = () => { if (out) out.textContent = c.fmt ? c.fmt(mod.params[id]) : String(mod.params[id]); };
+      show();
+      inp.addEventListener('input', () => { mod.params[id] = parseFloat(inp.value); if (typeof mod.onParams === 'function') mod.onParams(); show(); renderSingleSimulation(st, true); });
+    });
+    applyViewUI();
     if (optBtns.length) paintOptions();
     st.box = card.querySelector('[data-role="canvas-box"]');
     st.ratioPortrait = parseAspect(mod.aspectClass, false);
