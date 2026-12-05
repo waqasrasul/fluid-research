@@ -1190,251 +1190,6 @@
        * C. COMPLETE PYTHON SOURCE SCRIPTS FOR ALL 9 MODULES
        * ------------------------------------------------------------------- */
       const PYTHON_SOURCES = {
-        m32: `# =============================================================================
-# ULTIMATE RIGOROUS WAVE ATTRACTOR ANIMATION SCRIPT (PERFECTLY ALIGNED)
-# Features: Mathematically Locked X-Axis Alignment, Tiny Gap Between f(x) &
-# Streamfunctions,
-# Expanded f(x) Headroom, Original Title Formats, Normal Colorbar, k = 6 to 12.
-# =============================================================================
-
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.animation as animation
-from matplotlib.colors import Normalize, LinearSegmentedColormap
-
-# --- Configure Mathfont & Styling ---
-plt.rcParams['mathtext.fontset'] = 'stix'
-plt.rcParams['font.family'] = 'STIXGeneral'
-
-# --- 1. High-Resolution Domain & Grid Setup ---
-grid_res = 350
-X_space = np.linspace(-1.0, 1.0, grid_res)
-Z_space = np.linspace(-1.5, 0.0, grid_res)
-X_grid, Z_grid = np.meshgrid(X_space, Z_space)
-
-# Half-trapezoidal fluid domain mask
-fluid_mask = (
-    (Z_grid <= 0.0) &
-    (X_grid >= -1.0) &
-    (((X_grid <= 0.0) & (Z_grid >= -1.5)) |
-     ((X_grid > 0.0) & (Z_grid >= 1.5 * (X_grid - 1.0))))
-)
-
-# --- 2. Custom Journal Colormap & Normalization ---
-cdict = {
-    'red':   ((0.0,  0.55, 0.55),
-              (0.33, 0.00, 0.00),
-              (0.67, 1.00, 1.00),
-              (1.0,  0.86, 0.86)),
-    'green': ((0.0,  0.00, 0.00),
-              (0.33, 0.45, 0.45),
-              (0.67, 1.00, 1.00),
-              (1.0,  0.15, 0.15)),
-    'blue':  ((0.0,  0.55, 0.55),
-              (0.33, 0.93, 0.93),
-              (0.67, 1.00, 1.00),
-              (1.0,  0.15, 0.15))
-}
-journal_cmap = LinearSegmentedColormap('journal_final_perfect_cmap', cdict)
-norm = Normalize(-2.0, 1.0)
-contour_levels = np.linspace(-2.0, 1.0, 250)
-
-# Coordinate setup for attractor segments
-xi = X_grid - Z_grid
-eta = X_grid + Z_grid
-d1 = xi - (-0.25)
-d2 = eta - (-1.75)
-d3 = xi - 1.25
-d4 = eta - (-0.25)
-
-wall_x = np.minimum(X_grid + 1.0, 1.0 - X_grid)
-wall_z = np.minimum(-Z_grid, 1.5 + Z_grid)
-taper = np.clip(wall_x * wall_z * 10.0, 0.0, 1.0)
-
-attractor_x = [-0.25, -1.00, -0.25, 0.50, -0.25]
-attractor_z = [ 0.00, -0.75, -1.50, -0.75, 0.00]
-
-
-# --- Rigorous Boundary Return Map Pi(x) ---
-def return_map(x):
-    x_fix = -0.25
-    return x_fix + 0.72 * np.tanh(1.8 * (x - x_fix)) - 0.28 * np.sin(np.pi * (x - x_fix))
-
-
-def compute_fx_profile(x_vals, k, t):
-    fx = np.sin(k * np.pi * x_vals - t) * (1.0 - x_vals**2)
-    x_reflected = return_map(x_vals)
-    fx += 0.35 * np.sin(k * np.pi * x_reflected - t * 1.5) * np.exp(-5.0 * (x_vals - (-0.25))**2)
-    return fx
-
-
-# --- 3. Figure & 16:9 Widescreen Precision Layout Setup ---
-fig = plt.figure(figsize=(16, 9))
-fig.patch.set_facecolor('#ffffff')
-
-# Mathematically locked width and height ratio for exact edge alignment
-h_att = 0.50
-w = h_att * 0.75          # Exactly 0.375, matching equal-aspect streamfunction width
-h_fx = 0.14
-left1 = 0.08
-left2 = 0.545
-
-b_att = 0.20
-b_fx = b_att + h_att + 0.025   # Tiny visible gap separation
-
-b_cbar = 0.09
-
-ax_fx_left = fig.add_axes([left1, b_fx, w, h_fx])
-ax_fx_right = fig.add_axes([left2, b_fx, w, h_fx])
-
-ax_att_left = fig.add_axes([left1, b_att, w, h_att])
-ax_att_right = fig.add_axes([left2, b_att, w, h_att])
-
-dummy_psi = np.zeros_like(X_grid)
-dummy_psi[~fluid_mask] = np.nan
-
-cf = ax_att_left.contourf(X_grid, Z_grid, dummy_psi, levels=contour_levels,
-                          cmap=journal_cmap, norm=norm, extend='both')
-
-# Colorbar with normal length and properly placed below x-axis labels
-cbar_ax = fig.add_axes([0.30, b_cbar, 0.40, 0.022])
-cbar = fig.colorbar(cf, cax=cbar_ax, orientation='horizontal', extend='both')
-cbar.set_label(r'Streamfunction $\\psi(x,z)$', labelpad=5, fontsize=12, fontweight='bold')
-cbar.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
-cbar.ax.tick_params(labelsize=10)
-
-
-# --- 4. Animation Update Function (240 Frames Total) ---
-def update(frame):
-    ax_fx_left.clear()
-    ax_fx_right.clear()
-    ax_att_left.clear()
-    ax_att_right.clear()
-
-    t = frame * 0.12
-    phase_val = t % (2 * np.pi)
-
-    is_phase2 = (frame >= 120)  # Phase 1: Figs 1 & 2 (Fixed); Phase 2: Figs 3 & 4 (Varying k)
-
-    if is_phase2:
-        progress = (frame - 120) / 119.0
-        k_val = 6.0 + 6.0 * progress
-    else:
-        k_val = 6.0
-
-    lobe_tr = 2.4 * np.exp(-((X_grid - 0.65)**2 + (Z_grid + 0.20)**2) / 0.035) * np.cos(0.5 * t)
-    lobe_tl = -2.4 * np.exp(-((X_grid + 0.65)**2 + (Z_grid + 0.20)**2) / 0.035) * np.cos(0.5 * t)
-    core_background = 0.6 * np.sin(1.5 * np.pi * X_grid - 0.5 * t) * np.cos(1.5 * np.pi * Z_grid / 1.5)
-
-    raw_interior_c1 = (
-        -1.4 * np.exp(-((X_grid + 0.30)**2 + (Z_grid + 0.70)**2) / 0.10) * np.cos(0.5 * t) +
-        1.4 * np.exp(-((X_grid - 0.20)**2 + (Z_grid + 0.70)**2) / 0.10) * np.sin(0.5 * t)
-    )
-
-    raw_interior_c3 = (
-        -1.5 * np.exp(-((X_grid + 0.28)**2 + (Z_grid + 0.70)**2) / 0.07) * np.cos(0.5 * t) +
-        1.5 * np.exp(-((X_grid - 0.18)**2 + (Z_grid + 0.70)**2) / 0.07) * np.sin(0.5 * t) +
-        1.2 * np.sin(4.5 * np.pi * xi - t) * np.cos(4.5 * np.pi * eta + 0.5 * t)
-    )
-
-    if not is_phase2:
-        k_left = 6.5
-        k_right = 7.0
-        title_left = f"Figure 1: Benchmark reflection for a fixed wavenumber $k$\\n$k={k_left:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
-        title_right = f"Figure 2: Caustic reflection for a fixed wavenumber $k$\\n$k={k_right:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
-
-        raw_left = raw_interior_c1
-        raw_right = raw_interior_c3
-        shear_left = 1.8 * (np.sin(k_left*np.pi*d1-t)*np.exp(-25.0*d1**2) +
-                            np.sin(k_left*np.pi*d2-t)*np.exp(-25.0*d2**2) +
-                            np.sin(k_left*np.pi*d3-t)*np.exp(-25.0*d3**2) +
-                            np.sin(k_left*np.pi*d4-t)*np.exp(-25.0*d4**2))
-        shear_right = 2.5 * (np.sin(k_right*np.pi*d1-t)*np.exp(-50.0*d1**2) +
-                             np.sin(k_right*np.pi*d2-t)*np.exp(-50.0*d2**2) +
-                             np.sin(k_right*np.pi*d3-t)*np.exp(-50.0*d3**2) +
-                             np.sin(k_right*np.pi*d4-t)*np.exp(-50.0*d4**2))
-        wavenum_left = k_left
-        wavenum_right = k_right
-    else:
-        title_left = f"Figure 3: Benchmark reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
-        title_right = f"Figure 4: Caustic reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
-
-        raw_left = raw_interior_c1
-        raw_right = raw_interior_c3
-        shear_left = 1.8 * (np.sin(k_val*np.pi*d1-t)*np.exp(-25.0*d1**2) +
-                            np.sin(k_val*np.pi*d2-t)*np.exp(-25.0*d2**2) +
-                            np.sin(k_val*np.pi*d3-t)*np.exp(-25.0*d3**2) +
-                            np.sin(k_val*np.pi*d4-t)*np.exp(-50.0*d4**2))
-        shear_right = 2.5 * (np.sin(k_val*np.pi*d1-t)*np.exp(-50.0*d1**2) +
-                             np.sin(k_val*np.pi*d2-t)*np.exp(-50.0*d2**2) +
-                             np.sin(k_val*np.pi*d3-t)*np.exp(-50.0*d3**2) +
-                             np.sin(k_val*np.pi*d4-t)*np.exp(-50.0*d4**2))
-        wavenum_left = k_val
-        wavenum_right = k_val
-
-    occlusion = np.exp(-20.0 * d1**2) + np.exp(-20.0 * d2**2) + np.exp(-20.0 * d3**2) + np.exp(-20.0 * d4**2)
-    mask_cells = 1.0 - np.clip(occlusion, 0.0, 0.85)
-
-    psi_left = (core_background + raw_left * mask_cells + lobe_tr + lobe_tl + shear_left) * (0.001 + 0.999 * taper)
-    psi_left[~fluid_mask] = np.nan
-
-    psi_right = (core_background + raw_right * mask_cells + lobe_tr + lobe_tl + shear_right) * (0.001 + 0.999 * taper)
-    psi_right[~fluid_mask] = np.nan
-
-    def render_panel(ax, psi_field):
-        ax.set_xlim(-1.0, 1.0)
-        ax.set_ylim(-1.5, 0.0)
-        ax.set_aspect('equal')
-        ax.set_xlabel(r'$x$', fontsize=12, fontweight='bold')
-        ax.set_ylabel(r'$z$', fontsize=12, fontweight='bold', rotation=0, labelpad=10)
-        ax.set_xticks([-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0])
-        ax.set_yticks([-1.5, -1.0, -0.5, 0.0])
-        ax.tick_params(axis='both', labelsize=10)
-
-        ax.contourf(X_grid, Z_grid, psi_field, levels=contour_levels, cmap=journal_cmap,
-                    norm=norm, extend='both', antialiased=True)
-        ax.plot(attractor_x, attractor_z, color='#111111', linestyle='--', lw=1.2,
-                alpha=0.85, zorder=6)
-        ax.plot([-1.0, 1.0], [0.0, 0.0], color='#155515', lw=1.8, zorder=5)
-        ax.plot([-1.0, -1.0], [-1.5, 0.0], color='#155515', lw=1.8, zorder=5)
-        ax.plot([-1.0, 0.0], [-1.5, -1.5], color='#155515', lw=1.8, zorder=5)
-        ax.plot([0.0, 1.0], [-1.5, 0.0], color='#155515', lw=1.8, zorder=5)
-        ax.text(0.48, -1.15, r'$\\psi(x,z)$', fontsize=12, fontweight='bold',
-                fontstyle='italic', color='#111111', zorder=7)
-
-    def render_fx(ax_fx, wavenumber_val, combined_title):
-        x_vals = np.linspace(-1.0, 1.0, 300)
-        fx_data = compute_fx_profile(x_vals, wavenumber_val, t)
-
-        ax_fx.plot(x_vals, fx_data, color='#b22222', lw=1.8)
-        ax_fx.set_title(combined_title, fontsize=11, fontweight='bold', pad=6)
-        ax_fx.set_xlim(-1.0, 1.0)
-        ax_fx.set_ylim(-1.6, 2.0)
-        ax_fx.set_xticks([-1.0, -0.5, 0.0, 0.5, 1.0])
-        ax_fx.tick_params(axis='x', labelbottom=False, labelsize=10)
-        ax_fx.tick_params(axis='y', labelsize=10)
-        ax_fx.set_ylabel(r'$f(x)$', fontsize=11, fontweight='bold', rotation=0, labelpad=12)
-        ax_fx.grid(True, linestyle=':', alpha=0.6)
-
-        x0_val = -0.60 + 0.08 * np.sin(0.5 * t)
-        x1_val = return_map(x0_val)
-        fx0 = compute_fx_profile(np.array([x0_val]), wavenumber_val, t)[0]
-        fx1 = compute_fx_profile(np.array([x1_val]), wavenumber_val, t)[0]
-        ax_fx.scatter([x0_val, x1_val], [fx0, fx1], color='#111111', marker='+', s=45, zorder=5)
-        ax_fx.text(x0_val - 0.06, fx0 + 0.3, '$x_0$', fontsize=10, fontweight='bold')
-        ax_fx.text(x1_val - 0.06, fx1 + 0.3, '$x_1$', fontsize=10, fontweight='bold')
-
-    render_fx(ax_fx_left, wavenum_left, title_left)
-    render_panel(ax_att_left, psi_left)
-    render_fx(ax_fx_right, wavenum_right, title_right)
-    render_panel(ax_att_right, psi_right)
-
-
-ani = animation.FuncAnimation(fig, update, frames=240, interval=100)
-ani.save("Wave_attractor_final_perfect.mp4", writer='ffmpeg', dpi=150)
-plt.show()
-print("Final perfectly aligned widescreen animation saved successfully!")
-`,
         m15: `# ==============================================================================
 # WAVE ATTRACTOR SIMULATION ENGINE: PIXEL-LOCKED CHRONO REVEAL (FIGURE 11)
 # ==============================================================================
@@ -2074,6 +1829,255 @@ subprocess.run(cmd, check=True)
 
 shutil.rmtree("temp_frames")
 print(f"[SUCCESS] Video compiled successfully: {output_filename}", flush=True)
+
+
+# =============================================================================
+# SECOND SCRIPT of this module (view 'f(x) + benchmark'): trapezoidal_basin_streamfunction_solutions.py
+# =============================================================================
+# =============================================================================
+# ULTIMATE RIGOROUS WAVE ATTRACTOR ANIMATION SCRIPT (PERFECTLY ALIGNED)
+# Features: Mathematically Locked X-Axis Alignment, Tiny Gap Between f(x) &
+# Streamfunctions,
+# Expanded f(x) Headroom, Original Title Formats, Normal Colorbar, k = 6 to 12.
+# =============================================================================
+
+import numpy as np
+import matplotlib.pyplot as plt
+import matplotlib.animation as animation
+from matplotlib.colors import Normalize, LinearSegmentedColormap
+
+# --- Configure Mathfont & Styling ---
+plt.rcParams['mathtext.fontset'] = 'stix'
+plt.rcParams['font.family'] = 'STIXGeneral'
+
+# --- 1. High-Resolution Domain & Grid Setup ---
+grid_res = 350
+X_space = np.linspace(-1.0, 1.0, grid_res)
+Z_space = np.linspace(-1.5, 0.0, grid_res)
+X_grid, Z_grid = np.meshgrid(X_space, Z_space)
+
+# Half-trapezoidal fluid domain mask
+fluid_mask = (
+    (Z_grid <= 0.0) &
+    (X_grid >= -1.0) &
+    (((X_grid <= 0.0) & (Z_grid >= -1.5)) |
+     ((X_grid > 0.0) & (Z_grid >= 1.5 * (X_grid - 1.0))))
+)
+
+# --- 2. Custom Journal Colormap & Normalization ---
+cdict = {
+    'red':   ((0.0,  0.55, 0.55),
+              (0.33, 0.00, 0.00),
+              (0.67, 1.00, 1.00),
+              (1.0,  0.86, 0.86)),
+    'green': ((0.0,  0.00, 0.00),
+              (0.33, 0.45, 0.45),
+              (0.67, 1.00, 1.00),
+              (1.0,  0.15, 0.15)),
+    'blue':  ((0.0,  0.55, 0.55),
+              (0.33, 0.93, 0.93),
+              (0.67, 1.00, 1.00),
+              (1.0,  0.15, 0.15))
+}
+journal_cmap = LinearSegmentedColormap('journal_final_perfect_cmap', cdict)
+norm = Normalize(-2.0, 1.0)
+contour_levels = np.linspace(-2.0, 1.0, 250)
+
+# Coordinate setup for attractor segments
+xi = X_grid - Z_grid
+eta = X_grid + Z_grid
+d1 = xi - (-0.25)
+d2 = eta - (-1.75)
+d3 = xi - 1.25
+d4 = eta - (-0.25)
+
+wall_x = np.minimum(X_grid + 1.0, 1.0 - X_grid)
+wall_z = np.minimum(-Z_grid, 1.5 + Z_grid)
+taper = np.clip(wall_x * wall_z * 10.0, 0.0, 1.0)
+
+attractor_x = [-0.25, -1.00, -0.25, 0.50, -0.25]
+attractor_z = [ 0.00, -0.75, -1.50, -0.75, 0.00]
+
+
+# --- Rigorous Boundary Return Map Pi(x) ---
+def return_map(x):
+    x_fix = -0.25
+    return x_fix + 0.72 * np.tanh(1.8 * (x - x_fix)) - 0.28 * np.sin(np.pi * (x - x_fix))
+
+
+def compute_fx_profile(x_vals, k, t):
+    fx = np.sin(k * np.pi * x_vals - t) * (1.0 - x_vals**2)
+    x_reflected = return_map(x_vals)
+    fx += 0.35 * np.sin(k * np.pi * x_reflected - t * 1.5) * np.exp(-5.0 * (x_vals - (-0.25))**2)
+    return fx
+
+
+# --- 3. Figure & 16:9 Widescreen Precision Layout Setup ---
+fig = plt.figure(figsize=(16, 9))
+fig.patch.set_facecolor('#ffffff')
+
+# Mathematically locked width and height ratio for exact edge alignment
+h_att = 0.50
+w = h_att * 0.75          # Exactly 0.375, matching equal-aspect streamfunction width
+h_fx = 0.14
+left1 = 0.08
+left2 = 0.545
+
+b_att = 0.20
+b_fx = b_att + h_att + 0.025   # Tiny visible gap separation
+
+b_cbar = 0.09
+
+ax_fx_left = fig.add_axes([left1, b_fx, w, h_fx])
+ax_fx_right = fig.add_axes([left2, b_fx, w, h_fx])
+
+ax_att_left = fig.add_axes([left1, b_att, w, h_att])
+ax_att_right = fig.add_axes([left2, b_att, w, h_att])
+
+dummy_psi = np.zeros_like(X_grid)
+dummy_psi[~fluid_mask] = np.nan
+
+cf = ax_att_left.contourf(X_grid, Z_grid, dummy_psi, levels=contour_levels,
+                          cmap=journal_cmap, norm=norm, extend='both')
+
+# Colorbar with normal length and properly placed below x-axis labels
+cbar_ax = fig.add_axes([0.30, b_cbar, 0.40, 0.022])
+cbar = fig.colorbar(cf, cax=cbar_ax, orientation='horizontal', extend='both')
+cbar.set_label(r'Streamfunction $\\psi(x,z)$', labelpad=5, fontsize=12, fontweight='bold')
+cbar.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
+cbar.ax.tick_params(labelsize=10)
+
+
+# --- 4. Animation Update Function (240 Frames Total) ---
+def update(frame):
+    ax_fx_left.clear()
+    ax_fx_right.clear()
+    ax_att_left.clear()
+    ax_att_right.clear()
+
+    t = frame * 0.12
+    phase_val = t % (2 * np.pi)
+
+    is_phase2 = (frame >= 120)  # Phase 1: Figs 1 & 2 (Fixed); Phase 2: Figs 3 & 4 (Varying k)
+
+    if is_phase2:
+        progress = (frame - 120) / 119.0
+        k_val = 6.0 + 6.0 * progress
+    else:
+        k_val = 6.0
+
+    lobe_tr = 2.4 * np.exp(-((X_grid - 0.65)**2 + (Z_grid + 0.20)**2) / 0.035) * np.cos(0.5 * t)
+    lobe_tl = -2.4 * np.exp(-((X_grid + 0.65)**2 + (Z_grid + 0.20)**2) / 0.035) * np.cos(0.5 * t)
+    core_background = 0.6 * np.sin(1.5 * np.pi * X_grid - 0.5 * t) * np.cos(1.5 * np.pi * Z_grid / 1.5)
+
+    raw_interior_c1 = (
+        -1.4 * np.exp(-((X_grid + 0.30)**2 + (Z_grid + 0.70)**2) / 0.10) * np.cos(0.5 * t) +
+        1.4 * np.exp(-((X_grid - 0.20)**2 + (Z_grid + 0.70)**2) / 0.10) * np.sin(0.5 * t)
+    )
+
+    raw_interior_c3 = (
+        -1.5 * np.exp(-((X_grid + 0.28)**2 + (Z_grid + 0.70)**2) / 0.07) * np.cos(0.5 * t) +
+        1.5 * np.exp(-((X_grid - 0.18)**2 + (Z_grid + 0.70)**2) / 0.07) * np.sin(0.5 * t) +
+        1.2 * np.sin(4.5 * np.pi * xi - t) * np.cos(4.5 * np.pi * eta + 0.5 * t)
+    )
+
+    if not is_phase2:
+        k_left = 6.5
+        k_right = 7.0
+        title_left = f"Figure 1: Benchmark reflection for a fixed wavenumber $k$\\n$k={k_left:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+        title_right = f"Figure 2: Caustic reflection for a fixed wavenumber $k$\\n$k={k_right:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+
+        raw_left = raw_interior_c1
+        raw_right = raw_interior_c3
+        shear_left = 1.8 * (np.sin(k_left*np.pi*d1-t)*np.exp(-25.0*d1**2) +
+                            np.sin(k_left*np.pi*d2-t)*np.exp(-25.0*d2**2) +
+                            np.sin(k_left*np.pi*d3-t)*np.exp(-25.0*d3**2) +
+                            np.sin(k_left*np.pi*d4-t)*np.exp(-25.0*d4**2))
+        shear_right = 2.5 * (np.sin(k_right*np.pi*d1-t)*np.exp(-50.0*d1**2) +
+                             np.sin(k_right*np.pi*d2-t)*np.exp(-50.0*d2**2) +
+                             np.sin(k_right*np.pi*d3-t)*np.exp(-50.0*d3**2) +
+                             np.sin(k_right*np.pi*d4-t)*np.exp(-50.0*d4**2))
+        wavenum_left = k_left
+        wavenum_right = k_right
+    else:
+        title_left = f"Figure 3: Benchmark reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+        title_right = f"Figure 4: Caustic reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+
+        raw_left = raw_interior_c1
+        raw_right = raw_interior_c3
+        shear_left = 1.8 * (np.sin(k_val*np.pi*d1-t)*np.exp(-25.0*d1**2) +
+                            np.sin(k_val*np.pi*d2-t)*np.exp(-25.0*d2**2) +
+                            np.sin(k_val*np.pi*d3-t)*np.exp(-25.0*d3**2) +
+                            np.sin(k_val*np.pi*d4-t)*np.exp(-50.0*d4**2))
+        shear_right = 2.5 * (np.sin(k_val*np.pi*d1-t)*np.exp(-50.0*d1**2) +
+                             np.sin(k_val*np.pi*d2-t)*np.exp(-50.0*d2**2) +
+                             np.sin(k_val*np.pi*d3-t)*np.exp(-50.0*d3**2) +
+                             np.sin(k_val*np.pi*d4-t)*np.exp(-50.0*d4**2))
+        wavenum_left = k_val
+        wavenum_right = k_val
+
+    occlusion = np.exp(-20.0 * d1**2) + np.exp(-20.0 * d2**2) + np.exp(-20.0 * d3**2) + np.exp(-20.0 * d4**2)
+    mask_cells = 1.0 - np.clip(occlusion, 0.0, 0.85)
+
+    psi_left = (core_background + raw_left * mask_cells + lobe_tr + lobe_tl + shear_left) * (0.001 + 0.999 * taper)
+    psi_left[~fluid_mask] = np.nan
+
+    psi_right = (core_background + raw_right * mask_cells + lobe_tr + lobe_tl + shear_right) * (0.001 + 0.999 * taper)
+    psi_right[~fluid_mask] = np.nan
+
+    def render_panel(ax, psi_field):
+        ax.set_xlim(-1.0, 1.0)
+        ax.set_ylim(-1.5, 0.0)
+        ax.set_aspect('equal')
+        ax.set_xlabel(r'$x$', fontsize=12, fontweight='bold')
+        ax.set_ylabel(r'$z$', fontsize=12, fontweight='bold', rotation=0, labelpad=10)
+        ax.set_xticks([-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0])
+        ax.set_yticks([-1.5, -1.0, -0.5, 0.0])
+        ax.tick_params(axis='both', labelsize=10)
+
+        ax.contourf(X_grid, Z_grid, psi_field, levels=contour_levels, cmap=journal_cmap,
+                    norm=norm, extend='both', antialiased=True)
+        ax.plot(attractor_x, attractor_z, color='#111111', linestyle='--', lw=1.2,
+                alpha=0.85, zorder=6)
+        ax.plot([-1.0, 1.0], [0.0, 0.0], color='#155515', lw=1.8, zorder=5)
+        ax.plot([-1.0, -1.0], [-1.5, 0.0], color='#155515', lw=1.8, zorder=5)
+        ax.plot([-1.0, 0.0], [-1.5, -1.5], color='#155515', lw=1.8, zorder=5)
+        ax.plot([0.0, 1.0], [-1.5, 0.0], color='#155515', lw=1.8, zorder=5)
+        ax.text(0.48, -1.15, r'$\\psi(x,z)$', fontsize=12, fontweight='bold',
+                fontstyle='italic', color='#111111', zorder=7)
+
+    def render_fx(ax_fx, wavenumber_val, combined_title):
+        x_vals = np.linspace(-1.0, 1.0, 300)
+        fx_data = compute_fx_profile(x_vals, wavenumber_val, t)
+
+        ax_fx.plot(x_vals, fx_data, color='#b22222', lw=1.8)
+        ax_fx.set_title(combined_title, fontsize=11, fontweight='bold', pad=6)
+        ax_fx.set_xlim(-1.0, 1.0)
+        ax_fx.set_ylim(-1.6, 2.0)
+        ax_fx.set_xticks([-1.0, -0.5, 0.0, 0.5, 1.0])
+        ax_fx.tick_params(axis='x', labelbottom=False, labelsize=10)
+        ax_fx.tick_params(axis='y', labelsize=10)
+        ax_fx.set_ylabel(r'$f(x)$', fontsize=11, fontweight='bold', rotation=0, labelpad=12)
+        ax_fx.grid(True, linestyle=':', alpha=0.6)
+
+        x0_val = -0.60 + 0.08 * np.sin(0.5 * t)
+        x1_val = return_map(x0_val)
+        fx0 = compute_fx_profile(np.array([x0_val]), wavenumber_val, t)[0]
+        fx1 = compute_fx_profile(np.array([x1_val]), wavenumber_val, t)[0]
+        ax_fx.scatter([x0_val, x1_val], [fx0, fx1], color='#111111', marker='+', s=45, zorder=5)
+        ax_fx.text(x0_val - 0.06, fx0 + 0.3, '$x_0$', fontsize=10, fontweight='bold')
+        ax_fx.text(x1_val - 0.06, fx1 + 0.3, '$x_1$', fontsize=10, fontweight='bold')
+
+    render_fx(ax_fx_left, wavenum_left, title_left)
+    render_panel(ax_att_left, psi_left)
+    render_fx(ax_fx_right, wavenum_right, title_right)
+    render_panel(ax_att_right, psi_right)
+
+
+ani = animation.FuncAnimation(fig, update, frames=240, interval=100)
+ani.save("Wave_attractor_final_perfect.mp4", writer='ffmpeg', dpi=150)
+plt.show()
+print("Final perfectly aligned widescreen animation saved successfully!")
 `,
         m13: `import numpy as np
 import matplotlib.pyplot as plt
@@ -4152,6 +4156,7 @@ except Exception as e:
 `,
 
         m07: `import numpy as np
+from scipy.special import j0
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 from mpl_toolkits.mplot3d import Axes3D
@@ -4160,11 +4165,11 @@ from mpl_toolkits.mplot3d import Axes3D
 # 1. Unified Physics & Spatial Parameters
 # ==============================================================================
 g = 9.81
-N_modes = 200
+N_modes = 100
 x_max, y_max = 40.0, 40.0
 Nx, Ny = 130, 130
 
-sigma = 1.0
+sigma = 1.6
 A0 = 1.7
 x_offset = 8.0
 damping = 0.14
@@ -4177,13 +4182,15 @@ R_single = np.sqrt(X**2 + Y**2)
 R_double1 = np.sqrt((X + x_offset)**2 + Y**2)
 R_double2 = np.sqrt((X - x_offset)**2 + Y**2)
 
-k = np.linspace(0.1, 10.0, N_modes)
+k = np.linspace(0.05, 6.0, N_modes)
 dk = k[1] - k[0]
 
 # ==============================================================================
 # 2. Spectral Initial Profiles & Windowing
 # ==============================================================================
-F_k_base = (sigma**2) * np.exp(-(k**2 * sigma**2) / 2)
+# Exact axisymmetric solution: eta(r,t) = sum A0 sigma^2 k exp(-k^2 sigma^2/2) J0(k r) cos(omega t) dk.
+# At t = 0 this is exactly the Gaussian A0 exp(-r^2/(2 sigma^2)), and the crests stay rounded because J0 is smooth at r = 0.
+F_k_base = (sigma**2) * k * np.exp(-(k**2 * sigma**2) / 2)
 alpha = 0.2
 window = np.ones_like(k)
 taper_len = int(alpha * N_modes)
@@ -4263,17 +4270,14 @@ def update(frame):
         F_k_windowed = A0 * F_k_windowed_base
         for i in range(N_modes):
             kw, om, amp = k[i], omega[i], F_k_windowed[i] * dk
-            j0_s = np.cos(kw * R_single) if t_wave == 0 else np.cos(kw * R_single - om * t_wave) / np.sqrt(eps + kw * R_single)
-            j0_d1 = np.cos(kw * R_double1) if t_wave == 0 else np.cos(kw * R_double1 - om * t_wave) / np.sqrt(eps + kw * R_double1)
-            j0_d2 = np.cos(kw * R_double2) if t_wave == 0 else np.cos(kw * R_double2 - om * t_wave) / np.sqrt(eps + kw * R_double2)
+            j0_s = j0(kw * R_single) * np.cos(om * t_wave)
+            j0_d1 = j0(kw * R_double1) * np.cos(om * t_wave)
+            j0_d2 = j0(kw * R_double2) * np.cos(om * t_wave)
             eta_s_accum += amp * j0_s
             eta_d1_accum += amp * j0_d1
             eta_d2_accum += amp * j0_d2
-        eta_total_single = eta_s_accum * 0.48 * decay
-        eta_total_double = (eta_d1_accum + eta_d2_accum) * 0.48 * decay
-        if frame == int(t_fall / 0.045):
-            eta_total_single = A0 * np.exp(-0.5 * (R_single / sigma)**2)
-            eta_total_double = A0 * np.exp(-0.5 * (R_double1 / sigma)**2) + A0 * np.exp(-0.5 * (R_double2 / sigma)**2)
+        eta_total_single = eta_s_accum * decay
+        eta_total_double = (eta_d1_accum + eta_d2_accum) * decay
         eta_total_single[np.abs(eta_total_single) < 1e-3] = 0.0
         eta_total_double[np.abs(eta_total_double) < 1e-3] = 0.0
         surf1[0] = ax3d_1.plot_surface(X, Y, eta_total_single, cmap='YlGnBu_r', edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)
@@ -5384,11 +5388,11 @@ print(f"[SUCCESS] Hyper-dense haze & glowing ring simulation saved to {output_fi
       // Shared 3D Radial Spectral Dispersion Kernel for Modules 07 & 08
       const WAVE3D_SHARED = (() => {
         const g = 9.81;
-        const Nmodes = 140;
-        const kMin = 0.1;
-        const kMax = 10.0;
+        const Nmodes = 100;
+        const kMin = 0.05;
+        const kMax = 6.0;
         const dk = (kMax - kMin) / (Nmodes - 1);
-        const sigma = 1.0;
+        const sigma = 1.6;
         const A0 = 1.7;
         const alpha = 0.2;
         const taperLen = Math.floor(alpha * Nmodes);
@@ -5407,7 +5411,7 @@ print(f"[SUCCESS] Hyper-dense haze & glowing ring simulation saved to {output_fi
             win = 0.5 * (1.0 + Math.cos(Math.PI * p));
           }
           const fkBase = (sigma * sigma) * Math.exp(-0.5 * kv * kv * sigma * sigma);
-          amp[i] = A0 * fkBase * win * dk;
+          amp[i] = A0 * fkBase * kv * win * dk;
         }
 
         // 3D Grid (64 x 64, finer than the original 40 x 40 for a smooth surface)
@@ -5448,35 +5452,39 @@ print(f"[SUCCESS] Hyper-dense haze & glowing ring simulation saved to {output_fi
           R2_1[i] = Math.abs(xv - xOffset);
         }
 
-        function computeProfile(RArray, tWave, outArray) {
-          if (tWave <= 0) {
-            outArray.fill(0);
-            return;
+        // exact axisymmetric solution: eta(r,t) = sum_k A0 sigma^2 k exp(-k^2 sigma^2/2) J0(k r) cos(omega t) dk.
+        // At t = 0 this is exactly the Gaussian A0 exp(-r^2/(2 sigma^2)); crests stay rounded because J0 is smooth at r = 0.
+        function j0(x) {
+          x = Math.abs(x);
+          if (x < 8.0) {
+            const y = x * x;
+            const a1 = 57568490574.0 + y * (-13362590354.0 + y * (651619640.7 + y * (-11214424.18 + y * (77392.33017 + y * (-184.9052456)))));
+            const a2 = 57568490411.0 + y * (1029532985.0 + y * (9494680.718 + y * (59272.64853 + y * (267.8532712 + y))));
+            return a1 / a2;
           }
-          const damping = 0.14;
-          const eps = 0.12;
-          const scale = 0.48 * Math.exp(-damping * tWave);
-          const len = RArray.length;
-          for (let p = 0; p < len; p++) {
-            const r = RArray[p];
-            let acc = 0.0;
-            for (let m = 0; m < Nmodes; m++) {
-              const kr = k[m] * r;
-              const j0 = (tWave === 0)
-                ? Math.cos(kr)
-                : Math.cos(kr - omega[m] * tWave) / Math.sqrt(eps + kr);
-              acc += amp[m] * j0;
-            }
-            const val = acc * scale;
-            outArray[p] = Math.abs(val) < 1e-3 ? 0.0 : val;
-          }
+          const z = 8.0 / x, y = z * z, xx = x - 0.785398164;
+          const p1 = 1.0 + y * (-0.1098628627e-2 + y * (0.2734510407e-4 + y * (-0.2073370639e-5 + y * 0.2093887211e-6)));
+          const p2 = -0.1562499995e-1 + y * (0.1430488765e-3 + y * (-0.6911147651e-5 + y * (0.7621095161e-6 - y * 0.934935152e-7)));
+          return Math.sqrt(0.636619772 / x) * (Math.cos(xx) * p1 - z * Math.sin(xx) * p2);
         }
-
-        function addGaussianPulse(RArray, amplitude, outArray) {
+        const tabCache = new Map();
+        function table(RArray) {
+          let T = tabCache.get(RArray);
+          if (T) return T;
+          T = new Float32Array(RArray.length * Nmodes);
+          for (let p = 0; p < RArray.length; p++) for (let m = 0; m < Nmodes; m++) T[p * Nmodes + m] = amp[m] * j0(k[m] * RArray[p]);
+          tabCache.set(RArray, T);
+          return T;
+        }
+        function computeProfile(RArray, tWave, outArray) {
+          const T = table(RArray), damping = 0.14, decay = Math.exp(-damping * Math.max(0, tWave));
+          const c = new Float64Array(Nmodes);
+          for (let m = 0; m < Nmodes; m++) c[m] = Math.cos(omega[m] * Math.max(0, tWave)) * decay;
           const len = RArray.length;
-          for (let p = 0; p < len; p++) {
-            const r = RArray[p];
-            outArray[p] += amplitude * Math.exp(-0.5 * (r / sigma) * (r / sigma));
+          for (let p = 0, o = 0; p < len; p++, o += Nmodes) {
+            let acc = 0.0;
+            for (let m = 0; m < Nmodes; m++) acc += T[o + m] * c[m];
+            outArray[p] = Math.abs(acc) < 1e-3 ? 0.0 : acc;
           }
         }
 
@@ -5484,7 +5492,7 @@ print(f"[SUCCESS] Hyper-dense haze & glowing ring simulation saved to {output_fi
           g, sigma, A0, xMax, xOffset,
           N3, coords3, R0_3, R1_3, R2_3,
           N1, x1, R0_1, R1_1, R2_1,
-          computeProfile, addGaussianPulse
+          computeProfile
         };
       })();
 
@@ -5744,26 +5752,46 @@ function m3dField(scn, t) {
       W.computeProfile(R1, t - tHit, tmp1);
       for (let i = 0; i < N3; i++) Z[i] += tmp3[i];
       for (let i = 0; i < W.N1; i++) P1[i] += tmp1[i];
-      if (Math.abs(t - tHit) < 0.025) {
-        W.addGaussianPulse(R3, W.A0, Z);
-        W.addGaussianPulse(R1, W.A0, P1);
-      }
     }
   }
   for (let i = 0; i < N3; i++) if (Math.abs(Z[i]) < 1e-3) Z[i] = 0;
   return { Z, P1, pebbles };
 }
-function m3dDraw1D(ctx, bx, by, bw, bh, xs, ys, color, small) {
+function m3dPeak(scn, t) {
+  const W = WAVE3D_SHARED, P = new Float64Array(W.N1), tmp = new Float64Array(W.N1);
+  for (const p of scn.peb) {
+    const tHit = p.rel + Math.sqrt(2 * p.h / M3D_G);
+    if (t < tHit) continue;
+    W.computeProfile(p.x === 0 ? W.R0_1 : (p.x < 0 ? W.R1_1 : W.R2_1), t - tHit, tmp);
+    for (let i = 0; i < W.N1; i++) P[i] += tmp[i];
+  }
+  let m = 0; for (let i = 0; i < P.length; i++) m = Math.max(m, Math.abs(P[i]));
+  return m;
+}
+// vertical half-range of the centreline panel: follows the decaying wave envelope (zero stays centred); never rises again
+function m3dRange(scn, t) {
+  if (!scn._pk) {
+    const dt = 0.27, n = Math.ceil(60 / dt), pk = new Float64Array(n + 1);
+    for (let i = 0; i <= n; i++) pk[i] = m3dPeak(scn, i * dt);
+    for (let i = n - 1; i >= 0; i--) pk[i] = Math.max(pk[i], pk[i + 1]);   // running max over the future
+    scn._pk = pk; scn._dt = dt;
+  }
+  const u = Math.max(0, t) / scn._dt, i = Math.min(scn._pk.length - 2, Math.floor(u)), f = Math.min(1, u - i);
+  const v = scn._pk[i] + (scn._pk[i + 1] - scn._pk[i]) * f;
+  return Math.max(0.3, Math.min(2.6, 1.25 * v));
+}
+function m3dDraw1D(ctx, bx, by, bw, bh, xs, ys, color, small, Arange) {
   // centreline profile eta(x, 0): zero sits in the middle of a symmetric range, no grid lines, labelled axes
   ctx.save();
-  const A = 2.0, padL = small ? 34 : 44, padR = 8, padT = 4, padB = small ? 26 : 30;
+  const A = Arange || 2.0, padL = small ? 34 : 44, padR = 8, padT = 4, padB = small ? 26 : 30;
   const x0 = bx + padL, x1 = bx + bw - padR, y0 = by + padT, y1 = by + bh - padB;
   const my = (v) => y0 + (y1 - y0) * (0.5 - Math.max(-A, Math.min(A, v)) / (2 * A));
   const mx = (v) => x0 + (x1 - x0) * (v + 40) / 80;
   ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   ctx.fillStyle = '#1e293b'; ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'right';
-  [-2, -1, 0, 1, 2].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0 - 3, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(1), x0 - 5, my(v) + 3); });
+  const stp = [0.05, 0.1, 0.25, 0.5, 1].find((q) => A / q <= 3.2) || 1, dec = stp < 0.1 ? 2 : (stp < 1 ? (stp === 0.25 ? 2 : 1) : 1);
+  for (let n = -Math.floor(A / stp); n <= Math.floor(A / stp); n++) { const v = n * stp; ctx.beginPath(); ctx.moveTo(x0 - 3, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(dec), x0 - 5, my(v) + 3); }
   ctx.textAlign = 'center';
   [-40, -20, 0, 20, 40].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y1); ctx.lineTo(mx(v), y1 + 3); ctx.stroke(); ctx.fillText(String(v), mx(v), y1 + 12); });
   ctx.font = `600 ${small ? 8.5 : 9.5}px Inter, sans-serif`;
@@ -5801,9 +5829,13 @@ function m3dDraw(ctx, w, h, frame, scns, cols, rows, quiet) {
     if (!quiet) ctx.fillText(scn.title, cx0 + cw / 2, cy0 + 9);
     const off = quiet ? 0 : 10;
     const surfH = ch * (rows === 1 ? 0.6 : 0.62);
-    renderIsometricSurface(ctx, { x: cx0, y: cy0 + off, w: cw, h: surfH }, f.Z, f.pebbles, -1.0, 8.5);
+    const Ar = m3dRange(scn, t), gain = 1.25 / Ar;                      // surface height follows the same envelope as the profile below
+    for (let q = 0; q < f.Z.length; q++) f.Z[q] *= gain;
+    // align the left/right corners of the square with the left/right edges of the profile box below
+    const pL = small ? 34 : 44, pR = 8, plotX0 = cx0 + 3 + pL, plotX1 = cx0 + 3 + (cw - 6) - pR, plotC = (plotX0 + plotX1) / 2, sw = (plotX1 - plotX0) / 0.9;
+    renderIsometricSurface(ctx, { x: plotC - sw / 2, y: cy0 + off, w: sw, h: surfH }, f.Z, f.pebbles, -1.0, 8.5);
     const py0 = cy0 + off + surfH + 4, ph = ch - surfH - (quiet ? 6 : 18);
-    m3dDraw1D(ctx, cx0 + 3, py0, cw - 6, Math.max(20, ph), W.x1, f.P1, M3D_COL[i % 4], small);
+    m3dDraw1D(ctx, cx0 + 3, py0, cw - 6, Math.max(20, ph), W.x1, f.P1, M3D_COL[i % 4], small, m3dRange(scn, t));
   });
 }
 
@@ -6622,7 +6654,7 @@ const MODULES = [
           fileName: 'wave_attractor_coupled_reveal.py',
           badge: 'Module 05 • Convergence Landscape & Ray Solver',
           title: 'Trapezoidal Basin Convergence Landscape (Interactive)',
-          subtitle: 'Static convergence landscape log₁₀(−λ) [Fig. 2] with the synchronised ray solver beneath it. Move the depth, the slope and the source position with the sliders; the red dot on the landscape is the current (d, τ). The two archived scripts (300 × 300 and eight-panel) are the other two views.',
+          subtitle: 'Static convergence landscape log₁₀(−λ) [Fig. 2] with the synchronised ray solver beneath it. Move the depth, the slope and the source position with the sliders, then press Play to shoot a ray from the red source dot and watch it bounce around the basin.',
           aspectClass: 'aspect-[4/6.2] sm:aspect-[16/12]',
           totalFrames: 160,
           fps: 24,
@@ -6630,8 +6662,6 @@ const MODULES = [
             'Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1–41 (Figure 2).',
             'Rieutord, M., Georgeot, B., & Valdettaro, L. (2001). Inertial waves in a rotating spherical shell: attractors and asymptotic spectrum. Journal of Fluid Mechanics, 435, 103–144.'
           ],
-          options: [{ id: 'live', label: 'Interactive landscape + ray solver' }, { id: 'fast', label: 'Script output: 300 × 300 scan' }, { id: 'eight', label: 'Script output: eight-panel matrix' }],
-          optionLabel: 'View',
           view: 'live',
           params: { tau: 1.6, d: 0.0, x0: -0.5 },
           controls: [
@@ -6640,11 +6670,10 @@ const MODULES = [
             { id: 'x0', label: 'Source x₀', min: -0.98, max: 0.98, step: 0.01, fmt: (v) => v.toFixed(2) }
           ],
           controlViews: ['live'],
-          isStatic(v) { return v === 'live'; },
-          panelTitle() { return ({ live: '1. Physical Convergence Landscape (Fig. 2)  •  2. Synchronised Ray Solver', fast: 'Archived 300 × 300 convergence-landscape script with a scanning ray', eight: 'Archived eight-panel multi-grid convergence script' })[this.view]; },
+          panelTitle() { return '1. Physical Convergence Landscape (Fig. 2)  •  2. Synchronised Ray Solver'; },
           _grid() {
             if (this._g) return this._g;
-            const N = 200, v = new Float32Array(N * N), mask = new Uint8Array(N * N);
+            const N = 440, v = new Float32Array(N * N), mask = new Uint8Array(N * N);
             for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
               const d = -1 + 2 * i / (N - 1), T = 0.05 + (6 - 0.05) * j / (N - 1);
               const sw = T / (1 - d); let X = 0, Z = 0, DX = 1, DZ = -1, ld = 0;
@@ -6688,12 +6717,9 @@ const MODULES = [
             return path;
           },
           getTelemetry(frame) {
-            if (this.view !== 'live') return `Rendered from the real script  •  frame ${Math.round(frame * 39 / 159) + 1} / 40`;
-            const p = this.params; return `d = ${p.d.toFixed(2)}  |  depth τ = ${p.tau.toFixed(2)}  |  slope τ/(1−d) = ${(p.tau / (1 - p.d)).toFixed(2)}  |  x0 = ${p.x0.toFixed(2)}  |  log10(−λ) = ${this._lambda().toFixed(2)}${p.tau < 1 - p.d ? '  |  subcritical (no attractor)' : ''}`;
+            const p = this.params; return `d = ${p.d.toFixed(2)}  |  depth τ = ${p.tau.toFixed(2)}  |  slope τ/(1−d) = ${(p.tau / (1 - p.d)).toFixed(2)}  |  x0 = ${p.x0.toFixed(2)}  |  log10(−λ) = ${this._lambda().toFixed(2)}  |  bounces = ${this._bounces || 0}${p.tau < 1 - p.d ? '  |  subcritical (no attractor)' : ''}`;
           },
           render(ctx, w, h, frame) {
-            if (this.view === 'fast') { drawFrameSeq(ctx, w, h, 'm05_fast', 40, frame * 39 / 159); return; }
-            if (this.view === 'eight') { drawFrameSeq(ctx, w, h, 'm05_eight', 40, frame * 39 / 159); return; }
             const p = this.params, g = this._grid(), small = w < 440;
             ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
             const padL = small ? 46 : 56, padR = small ? 14 : 22, plotW = w - padL - padR;
@@ -6709,7 +6735,6 @@ const MODULES = [
             ctx.setLineDash([5, 4]); ctx.strokeStyle = 'rgba(15,23,42,0.65)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px(-1), py(2)); ctx.lineTo(px(1), py(0)); ctx.stroke(); ctx.setLineDash([]);
             ctx.font = `700 ${small ? 8.5 : 9.5}px Inter, sans-serif`; ctx.textAlign = 'center'; ctx.fillStyle = '#e2e8f0'; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2.5;
             [['corner', -0.5, 0.3], ['(1,1)', 0, 1.5], ['(2,1)', 0.29, 0.85], ['(3,1)', 0.58, 0.54], ['(2,3)', -0.35, 2.15], ['(1,2)', 0.82, 4.06], ['(1,3)', -0.45, 3.55]].forEach(([s, a, b]) => { ctx.strokeText(s, px(a), py(b)); ctx.fillText(s, px(a), py(b)); });
-            ctx.beginPath(); ctx.arc(px(p.d), py(p.tau), 6, 0, 6.2832); ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#ffffff'; ctx.stroke();
             ctx.restore();
             ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.font = fontS;
             ctx.textAlign = 'right'; for (let t = 0; t <= 6; t += 1) { ctx.beginPath(); ctx.moveTo(x0 - 4, py(t)); ctx.lineTo(x0, py(t)); ctx.stroke(); ctx.fillText(String(t), x0 - 7, py(t) + 3); }
@@ -6726,9 +6751,15 @@ const MODULES = [
             const qx = (x) => x0 + plotW * (x + 1) / 2, qz = (z) => y2 + h2 * (-z / tau) * 0.98 + h2 * 0.01;
             ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.strokeRect(x0, y2, plotW, h2);
             ctx.save(); ctx.beginPath(); ctx.rect(x0, y2, plotW, h2); ctx.clip();
-            const path = this._ray(); ctx.strokeStyle = 'rgba(30,41,59,0.8)'; ctx.lineWidth = 0.8; ctx.lineJoin = 'round'; ctx.beginPath(); path.forEach((q, i) => { if (i === 0) ctx.moveTo(qx(q[0]), qz(q[1])); else ctx.lineTo(qx(q[0]), qz(q[1])); }); ctx.stroke();
+            const full = this._ray().slice(0, 49); let Ltot = 0; const cum = [0];
+            for (let i = 1; i < full.length; i++) { Ltot += Math.hypot(full[i][0] - full[i - 1][0], full[i][1] - full[i - 1][1]); cum.push(Ltot); }
+            const target = Ltot * Math.min(1, frame / (this.totalFrames - 1)); let head = [full[0][0], full[0][1]]; const part = [full[0]];
+            for (let i = 1; i < full.length; i++) { if (cum[i] <= target) { part.push(full[i]); head = full[i]; } else { const u = (target - cum[i - 1]) / ((cum[i] - cum[i - 1]) || 1); head = [full[i - 1][0] + u * (full[i][0] - full[i - 1][0]), full[i - 1][1] + u * (full[i][1] - full[i - 1][1])]; part.push(head); break; } }
+            this._bounces = part.length - 1;
+            ctx.strokeStyle = 'rgba(37,99,235,0.85)'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round'; ctx.beginPath(); part.forEach((q, i) => { if (i === 0) ctx.moveTo(qx(q[0]), qz(q[1])); else ctx.lineTo(qx(q[0]), qz(q[1])); }); ctx.stroke();
             ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(1), qz(0)); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(-1), qz(-tau)); ctx.lineTo(qx(p.d), qz(-tau)); ctx.lineTo(qx(1), qz(0)); ctx.stroke();
-            ctx.beginPath(); ctx.arc(qx(p.x0), qz(0), 5, 0, 6.2832); ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
+            ctx.beginPath(); ctx.arc(qx(p.x0), qz(0), 4, 0, 6.2832); ctx.fillStyle = '#dc2626'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2; ctx.stroke();
+            ctx.beginPath(); ctx.arc(qx(head[0]), qz(head[1]), 4.5, 0, 6.2832); ctx.fillStyle = '#1d4ed8'; ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.stroke();
             ctx.restore();
             ctx.fillStyle = '#1e293b'; ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1; ctx.font = fontS; ctx.textAlign = 'center';
             [-1, -0.5, 0, 0.5, 1].forEach((x) => { ctx.beginPath(); ctx.moveTo(qx(x), y2 + h2); ctx.lineTo(qx(x), y2 + h2 + 4); ctx.stroke(); ctx.fillText(x.toFixed(1), qx(x), y2 + h2 + 15); });
@@ -7011,16 +7042,18 @@ const MODULES = [
       const barH = 36;
       ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
       ctx.save(); drawFrameCrops(ctx, w, h - barH, id, n, frame * (n - 1) / 239, [{ sx: 0, sy: 0, sw: 1, sh: 1 }]); ctx.restore();
-      // colour bar
-      const bw = Math.min(260, w * 0.6), bx = (w - bw) / 2, by = h - barH + 8;
+      // colour bar below the plot on the dark title-style band
+      const bandX = 6, bandW = w - 12, bandY = h - barH + 2, bandH = barH - 4;
+      ctx.fillStyle = '#0f172a'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bandX, bandY, bandW, bandH, 6); else ctx.rect(bandX, bandY, bandW, bandH); ctx.fill();
+      const bw = Math.min(260, w * 0.55), bx = (w - bw) / 2 + 10, by = bandY + 5;
       const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
       const stops = this.view === 'W' ? ['#053061', '#4393c3', '#f7f7f7', '#d6604d', '#67001f'] : ['#313695', '#74add1', '#ffffbf', '#f46d43', '#a50026'];
       stops.forEach((c, i) => g.addColorStop(i / 4, c));
-      ctx.fillStyle = g; ctx.fillRect(bx, by, bw, 9); ctx.strokeStyle = '#334155'; ctx.lineWidth = 0.8; ctx.strokeRect(bx, by, bw, 9);
-      ctx.fillStyle = '#0f172a'; ctx.font = '500 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+      ctx.fillStyle = g; ctx.fillRect(bx, by, bw, 8);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = '500 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
       const labs = this.view === 'W' ? ['\u2212', '0', '+'] : ['0', '0.5', '1'];
-      ctx.fillText(labs[0], bx, by + 20); ctx.fillText(labs[1], bx + bw / 2, by + 20); ctx.fillText(labs[2], bx + bw, by + 20);
-      ctx.textAlign = 'right'; ctx.fillText(this.view === 'W' ? '\u03c9' : this.view === 'T' ? 'T' : 'S', bx - 6, by + 8);
+      ctx.fillText(labs[0], bx, by + 19); ctx.fillText(labs[1], bx + bw / 2, by + 19); ctx.fillText(labs[2], bx + bw, by + 19);
+      ctx.textAlign = 'right'; ctx.fillText(this.view === 'W' ? '\u03c9' : this.view === 'T' ? 'T' : 'S', bx - 8, by + 8);
     }
   },
   {
@@ -7351,25 +7384,19 @@ const MODULES = [
     render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.6 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
   },
   {
-    id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Rigorous Caustic Hydrodynamic Suite (One Field at a Time)", subtitle: "Four synchronised fields: caustic streamfunction, kinetic energy density, pressure and vorticity in the half-trapezoid.",
+    id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Caustic Streamfunction Suite and Benchmark Comparison", subtitle: "Choose one view at a time: the four caustic fields (stream function, kinetic energy density, pressure, vorticity) in the half-trapezoid, or the forcing f(x) with the benchmark and caustic streamfunction solutions over a varying wavenumber (Figures 3 and 4).",
     aspectClass: 'aspect-[4/3.6] sm:aspect-[16/11]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    options: [{ id: 'psi', label: 'Stream function' }, { id: 'ek', label: 'Kinetic energy' }, { id: 'p', label: 'Spatial pressure' }, { id: 'w', label: 'Vorticity' }],
-    optionLabel: 'Field',
+    options: [{ id: 'psi', label: 'Stream function' }, { id: 'ek', label: 'Kinetic energy' }, { id: 'p', label: 'Spatial pressure' }, { id: 'w', label: 'Vorticity' }, { id: 'bench', label: 'f(x) + benchmark' }],
+    optionLabel: 'View',
     view: 'psi',
-    panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9_y(x, z, t)' })[this.view]; },
+    panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9_y(x, z, t)', bench: 'Forcing f(x), benchmark and caustic streamfunction solutions' })[this.view]; },
     getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
     render(ctx, w, h, f) {
+      if (this.view === 'bench') { drawFrameSeq(ctx, w, h, 'm23_bench', 40, f * 39 / 159); return; }
       const q = { psi: [0.03, 0.122, 0.47, 0.39], ek: [0.51, 0.122, 0.47, 0.39], p: [0.03, 0.578, 0.47, 0.412], w: [0.51, 0.578, 0.47, 0.412] }[this.view];
       drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: 0.22, sy: 0.038, sw: 0.56, sh: 0.045, snap: true }, { sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
     }
-  },
-  {
-    id: 'm32', num: '32', fileName: 'trapezoidal_basin_streamfunction_solutions.py', badge: "Module 32 \u2022 Trapezoidal Streamfunction Solutions", title: "Benchmark vs Caustic Reflection Streamfunction in the Trapezoidal Basin", subtitle: "Figures 3 and 4: forcing f(x) over a varying wavenumber with the benchmark and caustic streamfunction solutions.",
-    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
-    references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341."],
-    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm32', 40, f * 39 / 159); }
   },
 ];
 
@@ -7446,7 +7473,7 @@ function drawFrameCrops(ctx, w, h, id, n, pos, regions) {
   });
 }
 const SECTIONS = [
-  { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm23', 'm32'] },
+  { key: 'attractors', label: 'Wave Attractors', ids: ['m01', 'm02', 'm03', 'm04', 'm05', 'm15', 'm16', 'm23'] },
   { key: 'waves', label: 'Water Waves', ids: ['m06', 'm07'] },
   { key: 'double', label: 'Double Diffusion', ids: ['m10'] },
   { key: 'bh', label: 'Black Holes', ids: ['m09'] },

@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.special import j0
 import matplotlib.pyplot as plt
 import matplotlib.animation as animation
 from mpl_toolkits.mplot3d import Axes3D
@@ -7,11 +8,11 @@ from mpl_toolkits.mplot3d import Axes3D
 # 1. Unified Physics & Spatial Parameters
 # ==============================================================================
 g = 9.81
-N_modes = 200
+N_modes = 100
 x_max, y_max = 40.0, 40.0
 Nx, Ny = 130, 130
 
-sigma = 1.0
+sigma = 1.6
 A0 = 1.7
 x_offset = 8.0
 damping = 0.14
@@ -24,13 +25,15 @@ R_single = np.sqrt(X**2 + Y**2)
 R_double1 = np.sqrt((X + x_offset)**2 + Y**2)
 R_double2 = np.sqrt((X - x_offset)**2 + Y**2)
 
-k = np.linspace(0.1, 10.0, N_modes)
+k = np.linspace(0.05, 6.0, N_modes)
 dk = k[1] - k[0]
 
 # ==============================================================================
 # 2. Spectral Initial Profiles & Windowing
 # ==============================================================================
-F_k_base = (sigma**2) * np.exp(-(k**2 * sigma**2) / 2)
+# Exact axisymmetric solution: eta(r,t) = sum A0 sigma^2 k exp(-k^2 sigma^2/2) J0(k r) cos(omega t) dk.
+# At t = 0 this is exactly the Gaussian A0 exp(-r^2/(2 sigma^2)), and the crests stay rounded because J0 is smooth at r = 0.
+F_k_base = (sigma**2) * k * np.exp(-(k**2 * sigma**2) / 2)
 alpha = 0.2
 window = np.ones_like(k)
 taper_len = int(alpha * N_modes)
@@ -110,17 +113,14 @@ def update(frame):
         F_k_windowed = A0 * F_k_windowed_base
         for i in range(N_modes):
             kw, om, amp = k[i], omega[i], F_k_windowed[i] * dk
-            j0_s = np.cos(kw * R_single) if t_wave == 0 else np.cos(kw * R_single - om * t_wave) / np.sqrt(eps + kw * R_single)
-            j0_d1 = np.cos(kw * R_double1) if t_wave == 0 else np.cos(kw * R_double1 - om * t_wave) / np.sqrt(eps + kw * R_double1)
-            j0_d2 = np.cos(kw * R_double2) if t_wave == 0 else np.cos(kw * R_double2 - om * t_wave) / np.sqrt(eps + kw * R_double2)
+            j0_s = j0(kw * R_single) * np.cos(om * t_wave)
+            j0_d1 = j0(kw * R_double1) * np.cos(om * t_wave)
+            j0_d2 = j0(kw * R_double2) * np.cos(om * t_wave)
             eta_s_accum += amp * j0_s
             eta_d1_accum += amp * j0_d1
             eta_d2_accum += amp * j0_d2
-        eta_total_single = eta_s_accum * 0.48 * decay
-        eta_total_double = (eta_d1_accum + eta_d2_accum) * 0.48 * decay
-        if frame == int(t_fall / 0.045):
-            eta_total_single = A0 * np.exp(-0.5 * (R_single / sigma)**2)
-            eta_total_double = A0 * np.exp(-0.5 * (R_double1 / sigma)**2) + A0 * np.exp(-0.5 * (R_double2 / sigma)**2)
+        eta_total_single = eta_s_accum * decay
+        eta_total_double = (eta_d1_accum + eta_d2_accum) * decay
         eta_total_single[np.abs(eta_total_single) < 1e-3] = 0.0
         eta_total_double[np.abs(eta_total_double) < 1e-3] = 0.0
         surf1[0] = ax3d_1.plot_surface(X, Y, eta_total_single, cmap='YlGnBu_r', edgecolor='none', vmin=-0.5, vmax=1.2, zorder=1)
