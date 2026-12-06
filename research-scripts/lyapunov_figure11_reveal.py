@@ -117,6 +117,27 @@ dot_c, = ax3.plot([], [], color='#FF3B30', marker='o', markersize=5, zorder=5, c
 dot_b.set_visible(False)
 dot_c.set_visible(False)
 
+# Red laser pointer: a fading red trail behind each tracking dot
+from matplotlib.collections import LineCollection
+def make_tail(ax):
+    lc = LineCollection([], linewidths=2.6, zorder=4, capstyle='round')
+    lc.set_clip_on(False)
+    ax.add_collection(lc)
+    return lc
+
+def set_tail(lc, xs, ys, idx, n=45):
+    i0 = max(0, idx - n)
+    pts = np.column_stack([xs[i0:idx + 1], ys[i0:idx + 1]])
+    if len(pts) < 2:
+        lc.set_segments([])
+        return
+    segs = np.stack([pts[:-1], pts[1:]], axis=1)
+    m = len(segs)
+    lc.set_segments(segs)
+    lc.set_color([(1.0, 0.231, 0.188, 0.9 * (k + 1) / m) for k in range(m)])
+
+tail_a, tail_b, tail_c = make_tail(ax1), make_tail(ax2), make_tail(ax3)
+
 
 # --- AXIS ADJUSTMENT FUNCTION TO FORCE ABSOLUTE MEET POINTS ---
 def make_axis_flush(ax, x_min, x_max, y_min, y_max):
@@ -180,37 +201,45 @@ def update(frame):
         idx = int(pct_a * 999)
         line_a.set_data(tau_plot_a[:max(2, idx+1)], spec_plot_a[:max(2, idx+1)])
         dot_a.set_data([tau_plot_a[idx]], [spec_plot_a[idx]])
+        set_tail(tail_a, tau_plot_a, spec_plot_a, idx)
     else:
         line_a.set_data(tau_plot_a, spec_plot_a)
         dot_a.set_data([tau_plot_a[-1]], [spec_plot_a[-1]])
+        set_tail(tail_a, tau_plot_a, spec_plot_a, 999)
 
     # 2. Handle Figure B Reveal (Zero initialization gap mapping)
     if frame >= frame_trigger_b:
         dot_b.set_visible(True)
+        manager.frame_b_counter = frame - frame_trigger_b
         if manager.frame_b_counter < frames_to_cross_screen:
             pct_b = screen_progress[manager.frame_b_counter]
             idx = int(pct_b * 999)
             line_b.set_data(tau_plot_b[:max(2, idx+1)], spec_plot_b[:max(2, idx+1)])
             dot_b.set_data([tau_plot_b[idx]], [spec_plot_b[idx]])
+            set_tail(tail_b, tau_plot_b, spec_plot_b, idx)
             manager.frame_b_counter += 1
         else:
             line_b.set_data(tau_plot_b, spec_plot_b)
             dot_b.set_data([tau_plot_b[-1]], [spec_plot_b[-1]])
+            set_tail(tail_b, tau_plot_b, spec_plot_b, 999)
 
     # 3. Handle Figure C Reveal (Zero initialization gap mapping)
     if frame >= frame_trigger_c:
         dot_c.set_visible(True)
+        manager.frame_c_counter = frame - frame_trigger_c
         if manager.frame_c_counter < frames_to_cross_screen:
             pct_c = screen_progress[manager.frame_c_counter]
             idx = int(pct_c * 999)
             line_c.set_data(tau_plot_c[:max(2, idx+1)], spec_plot_c[:max(2, idx+1)])
             dot_c.set_data([tau_plot_c[idx]], [spec_plot_c[idx]])
+            set_tail(tail_c, tau_plot_c, spec_plot_c, idx)
             manager.frame_c_counter += 1
         else:
             line_c.set_data(tau_plot_c, spec_plot_c)
             dot_c.set_data([tau_plot_c[-1]], [spec_plot_c[-1]])
+            set_tail(tail_c, tau_plot_c, spec_plot_c, 999)
 
-    return line_a, line_b, line_c, dot_a, dot_b, dot_c
+    return line_a, line_b, line_c, dot_a, dot_b, dot_c, tail_a, tail_b, tail_c
 
 
 # --- Step 4: Run the Animation System ---
