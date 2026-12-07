@@ -148,8 +148,8 @@ def update(frame):
     if not is_phase2:
         k_left = 6.5
         k_right = 7.0
-        title_left = f"Figure 1: Benchmark reflection for a fixed wavenumber $k$\n$k={k_left:.1f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
-        title_right = f"Figure 2: Caustic reflection for a fixed wavenumber $k$\n$k={k_right:.1f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
+        title_left = f"Benchmark reflection for a fixed wavenumber $k$\n$k={k_left:.1f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
+        title_right = f"Caustic reflection for a fixed wavenumber $k$\n$k={k_right:.1f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
 
         raw_left = raw_interior_c1
         raw_right = raw_interior_c3
@@ -164,8 +164,8 @@ def update(frame):
         wavenum_left = k_left
         wavenum_right = k_right
     else:
-        title_left = f"Figure 3: Benchmark reflection for a varying wavenumber $k$\n$k={k_val:.2f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
-        title_right = f"Figure 4: Caustic reflection for a varying wavenumber $k$\n$k={k_val:.2f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
+        title_left = f"Benchmark reflection for a varying wavenumber $k$\n$k={k_val:.2f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
+        title_right = f"Caustic reflection for a varying wavenumber $k$\n$k={k_val:.2f}, t={t:.2f}s, \\phi={phase_val:.2f}$rad"
 
         raw_left = raw_interior_c1
         raw_right = raw_interior_c3

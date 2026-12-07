@@ -142,7 +142,6 @@ for frame, wn in enumerate(wavenumber_range):
     ax_fx_b.set_ylabel(r'$f(x)$', fontsize=10, fontweight='bold')
     ax_fx_b.tick_params(axis='x', labelbottom=False)
     ax_fx_b.grid(True, linestyle=':', alpha=0.5)
-    ax_fx_b.set_title(r"Benchmark Model", fontsize=11, fontweight='bold', pad=4)
 
     # --- Top Right: Improved f(x) (Clean, journal-style without fundamental interval key) ---
     ax_fx_i.plot(xb_i, f_i, color='#111111', lw=1.5)
@@ -151,7 +150,6 @@ for frame, wn in enumerate(wavenumber_range):
     ax_fx_i.set_ylim(-1.2, 1.5)
     ax_fx_i.tick_params(axis='x', labelbottom=False, labelleft=False)
     ax_fx_i.grid(True, linestyle=':', alpha=0.5)
-    ax_fx_i.set_title(r"Improved Model", fontsize=11, fontweight='bold', pad=4)
 
     # --- Bottom Left: Benchmark Streamfunction ---
     cf_b = ax_psi_b.contourf(X_grid, Z_grid, Psi_bench, levels=np.linspace(-2.0, 2.0, 100),

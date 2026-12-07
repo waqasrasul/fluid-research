@@ -206,7 +206,10 @@
       -webkit-backdrop-filter: blur(12px);
       transition: opacity 0.22s ease;
     }
-  </style>
+    /* touch: vertical swipes over sliders and the readout scroll the page; only horizontal drags move a slider */
+  input[type=range] { touch-action: pan-y; }
+  [data-role="telemetry"] { touch-action: pan-x pan-y; user-select: none; -webkit-user-select: none; }
+</style>
 <style id="waqasRealPortraitStyle">label[for="photoUploadInput"],#photoUploadInput,#resetPhotoBtn{display:none!important}</style>
 </head>
 <body class="scientific-grid antialiased selection:bg-sky-400/25 selection:text-sky-200">
@@ -1589,7 +1592,6 @@ for frame, wn in enumerate(wavenumber_range):
     ax_fx_b.set_ylabel(r'$f(x)$', fontsize=10, fontweight='bold')
     ax_fx_b.tick_params(axis='x', labelbottom=False)
     ax_fx_b.grid(True, linestyle=':', alpha=0.5)
-    ax_fx_b.set_title(r"Benchmark Model", fontsize=11, fontweight='bold', pad=4)
 
     # --- Top Right: Improved f(x) (Clean, journal-style without fundamental interval key) ---
     ax_fx_i.plot(xb_i, f_i, color='#111111', lw=1.5)
@@ -1598,7 +1600,6 @@ for frame, wn in enumerate(wavenumber_range):
     ax_fx_i.set_ylim(-1.2, 1.5)
     ax_fx_i.tick_params(axis='x', labelbottom=False, labelleft=False)
     ax_fx_i.grid(True, linestyle=':', alpha=0.5)
-    ax_fx_i.set_title(r"Improved Model", fontsize=11, fontweight='bold', pad=4)
 
     # --- Bottom Left: Benchmark Streamfunction ---
     cf_b = ax_psi_b.contourf(X_grid, Z_grid, Psi_bench, levels=np.linspace(-2.0, 2.0, 100),
@@ -2013,8 +2014,8 @@ def update(frame):
     if not is_phase2:
         k_left = 6.5
         k_right = 7.0
-        title_left = f"Figure 1: Benchmark reflection for a fixed wavenumber $k$\\n$k={k_left:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
-        title_right = f"Figure 2: Caustic reflection for a fixed wavenumber $k$\\n$k={k_right:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+        title_left = f"Benchmark reflection for a fixed wavenumber $k$\\n$k={k_left:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+        title_right = f"Caustic reflection for a fixed wavenumber $k$\\n$k={k_right:.1f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
 
         raw_left = raw_interior_c1
         raw_right = raw_interior_c3
@@ -2029,8 +2030,8 @@ def update(frame):
         wavenum_left = k_left
         wavenum_right = k_right
     else:
-        title_left = f"Figure 3: Benchmark reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
-        title_right = f"Figure 4: Caustic reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+        title_left = f"Benchmark reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
+        title_right = f"Caustic reflection for a varying wavenumber $k$\\n$k={k_val:.2f}, t={t:.2f}s, \\\\phi={phase_val:.2f}$rad"
 
         raw_left = raw_interior_c1
         raw_right = raw_interior_c3
@@ -5530,8 +5531,14 @@ const M3D_SCN = {
   single:  { title: 'Scenario 1: Single Pebble', peb: [{ x: 0, rel: 0, h: 6 }] },
   twin:    { title: 'Scenario 2: Twin Pebbles', peb: [{ x: -8, rel: 0, h: 6 }, { x: 8, rel: 0, h: 6 }] },
   delayed: { title: 'Scenario 3: Delayed Drop', peb: [{ x: -8, rel: 0, h: 6 }, { x: 8, rel: 1.5, h: 6 }] },
-  heights: { title: 'Scenario 4: Varied Heights', peb: [{ x: -8, rel: 0, h: 8 }, { x: 8, rel: 0, h: 3 }] }
+  heights: { title: 'Scenario 4: Varied Heights', peb: [{ x: -8, rel: 0, h: 8 }, { x: 8, rel: 0, h: 3 }] },
+  custom:  { title: 'Custom pebbles', peb: [{ x: 0, rel: 0, h: 6 }] }
 };
+function m3dBuildCustom(p) {             // rebuilt whenever a slider moves, so cached envelopes are discarded
+  const n = Math.round(p.nPeb);
+  M3D_SCN.custom = { title: n === 1 ? 'Custom: one pebble' : 'Custom: two pebbles', peb: n === 1 ? [{ x: 0, rel: 0, h: p.h1 }] : [{ x: -8, rel: 0, h: p.h1 }, { x: 8, rel: p.delay, h: p.h2 }] };
+}
+m3dBuildCustom({ nPeb: 2, h1: 6, h2: 3, delay: 0 });
 const M3D_COL = ['#004c6d', '#257d9d', '#990000', '#c45a11'];
 function m3dField(scn, t) {
   const W = WAVE3D_SHARED, N3 = W.N3 * W.N3;
@@ -5589,7 +5596,7 @@ function m3dDraw1D(ctx, bx, by, bw, bh, xs, ys, color, small, Arange) {
   ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0);
   ctx.fillStyle = DK_TXT; ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`;
   ctx.textAlign = 'right';
-  const stp = [0.05, 0.1, 0.25, 0.5, 1].find((q) => A / q <= 3.2) || 1, dec = stp < 0.1 ? 2 : (stp < 1 ? (stp === 0.25 ? 2 : 1) : 1);
+  const stp = [0.05, 0.1, 0.25, 0.5, 1].find((q) => A / q <= 5.2) || 1, dec = stp < 0.1 ? 2 : (stp < 1 ? (stp === 0.25 ? 2 : 1) : 1);
   for (let n = -Math.floor(A / stp); n <= Math.floor(A / stp); n++) { const v = n * stp; ctx.beginPath(); ctx.moveTo(x0 - 3, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(dec), x0 - 5, my(v) + 3); }
   ctx.textAlign = 'center';
   [-40, -20, 0, 20, 40].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y1); ctx.lineTo(mx(v), y1 + 3); ctx.stroke(); ctx.fillText(String(v), mx(v), y1 + 12); });
@@ -5614,7 +5621,95 @@ function m3dDraw(ctx, w, h, frame, scns, cols, rows, quiet) {
   ctx.textAlign = 'center';
   const small = w < 440;
   ctx.font = `700 ${small ? 11 : 13}px Inter, sans-serif`;
-  if (!quiet) ctx.fillText(`Unified Simulation Runtime, t = ${t.toFixed(2)} s`, w / 2, 17);
+  if (!quiet) ctx.fillText(`Unified Simulation Runtime, t = ${t.toFixed(2)} s
+
+# =============================================================================
+# SECOND SCRIPT of this module (GPU-class run): black_hole_gpu_density.py
+# =============================================================================
+# Author: Waqas Rasul
+# High-density companion run for Module 09 (Hyper-Dense Orbiting Haze & Event Horizon Ring).
+# Same Keplerian orbit + elastic shear + inward drift as black_hole_dot_plot.py, but with ~400,000 particles
+# accumulated into a density image instead of drawn as scatter dots. The array maths uses \`xp\`, which is CuPy on a
+# GPU (Colab T4/L4/A100: set N_PARTICLES to 2_000_000 or more) and NumPy otherwise, so the identical file runs on both.
+import argparse, os, sys, time
+import numpy as np
+try:
+    import cupy as xp
+    ON_GPU = True
+except Exception:
+    xp = np
+    ON_GPU = False
+import matplotlib
+matplotlib.use('Agg')
+from matplotlib import cm
+from scipy.ndimage import gaussian_filter
+from PIL import Image
+
+ap = argparse.ArgumentParser()
+ap.add_argument('--particles', type=int, default=400_000)
+ap.add_argument('--steps', type=int, default=320)
+ap.add_argument('--every', type=int, default=5, help='save every n-th step')
+ap.add_argument('--px', type=int, default=700, help='image size in pixels')
+ap.add_argument('--out', default='generated_media/black_hole_gpu_frames')
+args = ap.parse_args()
+os.makedirs(args.out, exist_ok=True)
+
+RH, SPAWN, ZOOM = 0.75, 8.5, 4.5
+N0 = args.particles
+inflow = int(round(45 * N0 / 12000))          # same relative inflow as the 12,000-particle script
+rng = np.random.default_rng(2026)
+x = rng.uniform(-SPAWN, SPAWN, N0); y = rng.uniform(-SPAWN, SPAWN, N0)
+keep = np.hypot(x, y) > RH + 0.04
+x, y = xp.asarray(x[keep]), xp.asarray(y[keep])
+print(f"[INFO] backend = {'CuPy (GPU)' if ON_GPU else 'NumPy (CPU)'}  particles = {len(x):,}", flush=True)
+
+cmap = matplotlib.colormaps['inferno']
+def render(x, y, k):
+    r = xp.hypot(x, y)
+    prox = 0.2 + 0.8 * xp.clip((SPAWN - r) / (SPAWN - RH), 0, 1)
+    m = (xp.abs(x) < ZOOM) & (xp.abs(y) < ZOOM)
+    xi = ((x[m] + ZOOM) / (2 * ZOOM) * args.px).astype(xp.int32)
+    yi = ((ZOOM - y[m]) / (2 * ZOOM) * args.px).astype(xp.int32)
+    xi = xp.clip(xi, 0, args.px - 1); yi = xp.clip(yi, 0, args.px - 1)
+    idx = yi * args.px + xi
+    dens = xp.bincount(idx, minlength=args.px * args.px).reshape(args.px, args.px)
+    heat = xp.bincount(idx, weights=prox[m], minlength=args.px * args.px).reshape(args.px, args.px)
+    if ON_GPU: dens, heat = dens.get(), heat.get()
+    dens = dens.astype(np.float32); heat = heat.astype(np.float32)
+    glow = gaussian_filter(dens, 2.0) + 0.6 * gaussian_filter(dens, 7.0)
+    v = np.log1p(glow * (400_000 / N0) * 5.5) / np.log1p(14.0)
+    v = np.clip(v, 0, 1) ** 1.1
+    mean_prox = np.where(dens > 0, heat / np.maximum(dens, 1), 0.3)
+    mean_prox = gaussian_filter(mean_prox, 1.5)
+    rgb = cmap(np.clip(v * (0.75 + 0.45 * mean_prox), 0, 1))[:, :, :3]
+    rgb = rgb * np.clip(v * 2.2, 0, 1)[:, :, None]
+    # black event horizon and thin photon-ring glow
+    yy, xx = np.mgrid[0:args.px, 0:args.px]
+    rr = np.hypot((xx + 0.5) / args.px * 2 * ZOOM - ZOOM, ZOOM - (yy + 0.5) / args.px * 2 * ZOOM)
+    ring = np.exp(-((rr - RH * 1.04) / 0.07) ** 2) * 0.55
+    rgb = np.clip(rgb + ring[:, :, None] * np.array([1.0, 0.62, 0.25]), 0, 1)
+    rgb[rr < RH] = 0
+    bg = np.array([2, 2, 5]) / 255.0
+    rgb = np.maximum(rgb, bg)
+    Image.fromarray((rgb * 255).astype(np.uint8)).save(os.path.join(args.out, f'f{k:02d}.jpg'), quality=84)
+
+t0 = time.time(); k = 0
+for step in range(args.steps):
+    wall = rng.integers(0, 4, inflow)
+    nx = np.where(wall == 0, -SPAWN, np.where(wall == 1, SPAWN, rng.uniform(-SPAWN, SPAWN, inflow)))
+    ny = np.where(wall == 2, -SPAWN, np.where(wall == 3, SPAWN, rng.uniform(-SPAWN, SPAWN, inflow)))
+    x = xp.concatenate([x, xp.asarray(nx)]); y = xp.concatenate([y, xp.asarray(ny)])
+    r = xp.hypot(x, y); a = xp.arctan2(y, x)
+    a += (1.2 / r ** 1.5 + 0.14 / xp.maximum(r - RH, 0.025)) * 0.04
+    r -= 0.010 * (1.2 / r ** 0.75) * xp.clip((r - RH) / 0.3, 0.15, 1.0)
+    ok = r >= RH
+    x, y = (r * xp.cos(a))[ok], (r * xp.sin(a))[ok]
+    if step % args.every == 0:
+        render(x, y, k); k += 1
+    if (step + 1) % 40 == 0:
+        print(f"step {step + 1}/{args.steps}  particles {len(x):,}  {time.time() - t0:.1f}s", flush=True)
+print(f"[SUCCESS] {k} frames written to {args.out}", flush=True)
+`, w / 2, 17);
   const top = quiet ? 4 : 26, gap = 4;
   const cw = (w - gap * (cols + 1)) / cols;
   const ch = (h - top - gap * rows) / rows;
@@ -5633,6 +5728,9 @@ function m3dDraw(ctx, w, h, frame, scns, cols, rows, quiet) {
     // align the left/right corners of the square with the left/right edges of the profile box below
     const pL = small ? 34 : 44, pR = 8, plotX0 = cx0 + 3 + pL, plotX1 = cx0 + 3 + (cw - 6) - pR, plotC = (plotX0 + plotX1) / 2, sw = (plotX1 - plotX0) / 0.9;
     renderIsometricSurface(ctx, { x: plotC - sw / 2, y: cy0 + off, w: sw, h: surfH }, f.Z, f.pebbles, -1.0, 8.5);
+    ctx.save(); ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.strokeRect(cx0 + 3, cy0 + off, cw - 6, surfH);
+    ctx.fillStyle = DK_TXT; ctx.textAlign = 'left'; ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.fillText('Surface \u03b7(x, y, t)', cx0 + 10, cy0 + off + 14);
+    ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`; ctx.fillStyle = '#94a3b8'; ctx.fillText('x, y: \u221240 \u2026 +40 m   |   \u03b7 exaggerated \u00d7' + gain.toFixed(1), cx0 + 10, cy0 + off + surfH - 8); ctx.restore();
     const py0 = cy0 + off + surfH + 4, ph = ch - surfH - (quiet ? 6 : 18);
     m3dDraw1D(ctx, cx0 + 3, py0, cw - 6, Math.max(20, ph), W.x1, f.P1, M3D_COL[i % 4], small, m3dRange(scn, t));
   });
@@ -5751,9 +5849,14 @@ function dkFrame(ctx, w, h, x0, y0, x1, y1) {            // dark navy surround, 
   ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
   ctx.fillStyle = '#ffffff'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
 }
+function ylab(ctx, text, x, cy, small) {            // rotated vertical axis title in the dark surround
+  ctx.save(); ctx.translate(x, cy); ctx.rotate(-Math.PI / 2); ctx.fillStyle = DK_TXT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`; ctx.fillText(text, 0, 0); ctx.restore();
+}
 function dkBox(ctx, x0, y0, x1, y1) { ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, x1 - x0, y1 - y0); }
 // red (or any colour) laser pointer with a fading trail; pts = screen-space polyline ending at the head
-function laserPointer(ctx, pts, color, tailPx) {
+function laserPointer(ctx, pts, color, tailPx, sz) {
+  sz = sz || 1;
   if (!pts.length) return;
   tailPx = tailPx || 46; color = color || '#ef4444';
   let acc = 0, k = pts.length - 1;
@@ -5763,16 +5866,15 @@ function laserPointer(ctx, pts, color, tailPx) {
   seg.forEach(([a, b, d, a0]) => {
     const t0 = a0 / tailPx, t1 = Math.min(1, (a0 + d) / tailPx);
     const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-    g.addColorStop(0, 'rgba(239,68,68,' + (1 - t0).toFixed(3) + ')'); g.addColorStop(1, 'rgba(239,68,68,' + (1 - t1).toFixed(3) + ')');
-    if (color !== '#ef4444') { const c = color; g.addColorStop(0, hexA(c, 1 - t0)); g.addColorStop(1, hexA(c, 1 - t1)); }
-    ctx.strokeStyle = g; ctx.lineWidth = 3.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    g.addColorStop(0, hexA(color, 1 - t0)); g.addColorStop(1, hexA(color, 1 - t1));
+    ctx.strokeStyle = g; ctx.lineWidth = 3.2 * sz; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   });
   const hd = pts[pts.length - 1];
-  const rg = ctx.createRadialGradient(hd[0], hd[1], 0, hd[0], hd[1], 9);
+  const rg = ctx.createRadialGradient(hd[0], hd[1], 0, hd[0], hd[1], 9 * sz);
   rg.addColorStop(0, hexA(color, 0.9)); rg.addColorStop(1, hexA(color, 0));
-  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(hd[0], hd[1], 9, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hd[0], hd[1], 3.4, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hd[0], hd[1], 1.3, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(hd[0], hd[1], 9 * sz, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hd[0], hd[1], 3.4 * sz, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hd[0], hd[1], 1.3 * sz, 0, 6.2832); ctx.fill();
   ctx.restore();
 }
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
@@ -5815,12 +5917,12 @@ const MODULES = [
             }
             return pts;
           },
-          getTelemetry(frame) { const n = Math.min(260, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = 0.9  |  launch X0 = 0.23  |  limit cycle after ~160 bounces`; },
-          _prog(frame) { return Math.max(0, (frame - 15) * 0.66); },
+          getTelemetry(frame) { const n = Math.min(260, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = 0.9  |  launch X0 = 0.23  |  converged after ~40 bounces`; },
+          _prog(frame) { return Math.max(0, (frame - 10) * 0.72); },
           render(ctx, w, h, frame) {
             this._tr = this._tr || { left: this._trace(-1), right: this._trace(1) };
             const tau = 0.9, small = w < 440;
-            const padL = small ? 56 : 66, padR = 14, padT = 12, padB = small ? 56 : 62;
+            const padL = small ? 50 : 60, padR = 12, padT = 10, padB = small ? 50 : 56;
             const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
             const mx = (v) => x0 + (x1 - x0) * (v + 1.1) / 2.2, my = (v) => y0 + (y1 - y0) * (0.15 - v) / 1.2;
             dkFrame(ctx, w, h, x0, y0, x1, y1);
@@ -5832,8 +5934,9 @@ const MODULES = [
             ctx.textAlign = 'right';
             [-1, -0.75, -0.5, -0.25, 0].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0 - 4, my(v)); ctx.lineTo(x0, my(v)); ctx.stroke(); ctx.fillText(v.toFixed(2), x0 - 7, my(v) + 3); });
             ctx.textAlign = 'center'; ctx.font = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`;
-            ctx.fillText('Stretched horizontal axis (x)', (x0 + x1) / 2, y1 + 32);
-            ctx.save(); ctx.translate(11, (y0 + y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('Stretched vertical axis (Z)', 0, 0); ctx.restore();
+            ctx.fillText('Stretched horizontal axis (x)', (x0 + x1) / 2, y1 + 29);
+            ylab(ctx, 'Stretched vertical axis (Z)', 10, (y0 + y1) / 2, small);
+            ctx.save(); ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 0.8; ctx.setLineDash([2, 3]); [-1, -0.5, 0, 0.5, 1].forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), y0); ctx.lineTo(mx(v), y1); ctx.stroke(); }); [-1, -0.75, -0.5, -0.25, 0].forEach((v) => { ctx.beginPath(); ctx.moveTo(x0, my(v)); ctx.lineTo(x1, my(v)); ctx.stroke(); }); ctx.restore();
             ctx.save(); ctx.beginPath(); ctx.rect(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2); ctx.clip();
             ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.beginPath();
             for (let i = 0; i <= 200; i++) { const xv = -1 + i / 100; const px = mx(xv), py = my(-tau * (1 - xv * xv)); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
@@ -5844,7 +5947,7 @@ const MODULES = [
             families.forEach((fam) => {
               const P = this._tr[fam]; if (prog <= 0) return;
               const tint = ['#000000', '#000000'];
-              const last = Math.min(P.length - 1, n0), split = 160;
+              const last = Math.min(P.length - 1, n0), split = 45;
               const path = (a, b2) => { ctx.beginPath(); for (let i = a; i <= b2; i++) { const px = mx(P[i][0]), py = my(P[i][1]); if (i === a) ctx.moveTo(px, py); else ctx.lineTo(px, py); } };
               let ex = P[last][0], ey = P[last][1];
               if (last < P.length - 1) { ex += (P[last + 1][0] - P[last][0]) * fr; ey += (P[last + 1][1] - P[last][1]) * fr; }
@@ -5853,17 +5956,17 @@ const MODULES = [
               if (last <= split) ctx.lineTo(mx(ex), my(ey));
               ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
               if (last >= split) { ctx.strokeStyle = tint[1]; ctx.lineWidth = 2; path(split, last); ctx.lineTo(mx(ex), my(ey)); ctx.stroke(); }
-              // laser pointer: left characteristics carry none on their own; right = red, both = left blue + right red
-              if (this.view !== 'left') {
+              // laser pointers: left characteristics = blue, right characteristics = red
+              {
                 const pts = []; for (let i = Math.max(0, last - 6); i <= last; i++) pts.push([mx(P[i][0]), my(P[i][1])]); pts.push([mx(ex), my(ey)]);
                 lasers.push([pts, fam === 'right' ? '#ef4444' : '#3b82f6']);
-              } else if (false) { /* left alone: black trace only */ }
+              }
             });
             ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(0.23) - 4, my(0) - 4, 8, 8);
             lasers.forEach(([pts, c]) => laserPointer(ctx, pts, c, 60));
             ctx.restore();
             ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.textAlign = 'left'; ctx.fillStyle = DK_TXT;
-            ctx.fillText('\u25a1 wave source (X0)    - - transient web    \u2014 converged attractor', x0, h - 8);
+            ctx.fillText('\u25a1 wave source (X0)    - - transient web    \u2014 converged attractor', x0, h - 5);
           }
         },
 
@@ -5897,8 +6000,8 @@ const MODULES = [
             ctx.fillRect(0, 0, w, h);
 
             const isNarrow = w < 440;
-            const padL = isNarrow ? 48 : 56;
-            const padR = isNarrow ? 16 : 24;
+            const padL = isNarrow ? 56 : 64;
+            const padR = isNarrow ? 14 : 22;
             const padT = isNarrow ? 26 : 30;
             const padB = isNarrow ? 34 : 38;
             const gapH = isNarrow ? 44 : 48;
@@ -5915,7 +6018,7 @@ const MODULES = [
             ctx.fillStyle = DK_TXT;
             ctx.textAlign = 'center';
             ctx.font = `700 ${isNarrow ? 11 : 12.5}px Inter, sans-serif`;
-            ctx.fillText('Parameter Space Diagram (Figure 11)', padL + plotW * 0.5, topY - 8);
+            ctx.fillText('Parameter Space Diagram', padL + plotW * 0.5, topY - 8);
 
             const tMin = 0.495, tMax = 1.005;
             const yMin = -1.04, yMax = 1.04;
@@ -5957,9 +6060,8 @@ const MODULES = [
             const activePx = mapTopX(curTau);
             ctx.fillStyle = '#FF3B30';
             for (const hv of curSlice.hits) {
-              ctx.beginPath();
-              ctx.arc(activePx, mapTopY(hv), isNarrow ? 2.0 : 2.3, 0, Math.PI * 2);
-              ctx.fill();
+              const yy = mapTopY(hv);
+              laserPointer(ctx, [[Math.max(padL, activePx - 16), yy], [activePx, yy]], '#ef4444', 16, 0.55);
             }
 
             ctx.strokeStyle = DK_LINE;
@@ -5978,6 +6080,7 @@ const MODULES = [
             });
             ctx.font = `600 ${isNarrow ? 9 : 10}px Inter, sans-serif`;
             ctx.fillText('Virtual Basin Depth (τ)', padL + plotW * 0.5, topY + topH + 24);
+            ylab(ctx, 'Attractor position (X∞)', 11, topY + topH / 2, isNarrow);
 
             // --- PANEL 2: Physical Channel Domain Structure ---
             ctx.fillStyle = DK_TXT;
@@ -6057,6 +6160,7 @@ const MODULES = [
             });
             ctx.font = `600 ${isNarrow ? 9 : 10}px Inter, sans-serif`;
             ctx.fillText('Stretched Axis (X)', padL + plotW * 0.5, botY + botH + 24);
+            ylab(ctx, 'Stretched Axis (Z)', 11, botY + botH / 2, isNarrow);
           }
         },
 
@@ -6108,7 +6212,7 @@ const MODULES = [
             ctx.fillStyle = DK_TXT;
             ctx.textAlign = 'center';
             ctx.font = `700 ${isNarrow ? 11 : 12.5}px Inter, sans-serif`;
-            ctx.fillText('Fractal Space Expansion Zoom (Figure 9)', padL + plotW * 0.5, topY - 8);
+            ctx.fillText('Fractal Space Expansion Zoom', padL + plotW * 0.5, topY - 8);
 
             const tMin = M04_TAU_MIN - 0.002;
             const tMax = M04_TAU_MAX + 0.002;
@@ -6149,9 +6253,8 @@ const MODULES = [
             const activePx = mapTopX(curTau);
             ctx.fillStyle = '#FF3B30';
             for (const hv of curSlice.hits) {
-              ctx.beginPath();
-              ctx.arc(activePx, mapTopY(hv), isNarrow ? 2.0 : 2.3, 0, Math.PI * 2);
-              ctx.fill();
+              const yy = mapTopY(hv);
+              laserPointer(ctx, [[Math.max(padL, activePx - 16), yy], [activePx, yy]], '#ef4444', 16, 0.55);
             }
 
             ctx.strokeStyle = DK_LINE;
@@ -6169,7 +6272,8 @@ const MODULES = [
               ctx.fillText(tv.toFixed(2), mapTopX(tv), topY + topH + 12);
             });
             ctx.font = `600 ${isNarrow ? 9 : 10}px Inter, sans-serif`;
-            ctx.fillText('Virtual Basin Depth (τ)   •   ● Fractal sweep (τ)', padL + plotW * 0.5, topY + topH + 24);
+            ctx.fillText('Virtual Basin Depth (τ)', padL + plotW * 0.5, topY + topH + 24);
+            ylab(ctx, 'Attractor position (X∞)', 11, topY + topH / 2, isNarrow);
 
             // --- PANEL 2: Physical Domain Fine Structure ---
             ctx.fillStyle = DK_TXT;
@@ -6251,6 +6355,7 @@ const MODULES = [
             });
             ctx.font = `600 ${isNarrow ? 9 : 10}px Inter, sans-serif`;
             ctx.fillText('Stretched Axis (X)', padL + plotW * 0.5, botY + botH + 24);
+            ylab(ctx, 'Stretched Axis (Z)', 11, botY + botH / 2, isNarrow);
           }
         },
 
@@ -6263,7 +6368,7 @@ const MODULES = [
           fileName: 'wave_attractor_coupled_reveal.py',
           badge: 'Module 05 • Convergence Landscape & Ray Solver',
           title: 'Trapezoidal Basin Convergence Landscape (Interactive)',
-          subtitle: 'Static convergence landscape log₁₀(−λ) [Fig. 2] with the synchronised ray solver beneath it. Move the depth, the slope and the source position with the sliders, then press Play to shoot a ray from the red source dot and watch it bounce around the basin.',
+          subtitle: 'Static convergence landscape log₁₀(−λ) with the synchronised ray solver beneath it. Move the depth, the slope and the source position with the sliders, then press Play to shoot a ray from the red source dot and watch it bounce around the basin.',
           aspectClass: 'aspect-[4/6.2] sm:aspect-[16/12]',
           totalFrames: 160,
           fps: 24,
@@ -6279,7 +6384,7 @@ const MODULES = [
             { id: 'x0', label: 'Source x₀', min: -0.98, max: 0.98, step: 0.01, fmt: (v) => v.toFixed(2) }
           ],
           controlViews: ['live'],
-          panelTitle() { return '1. Physical Convergence Landscape (Fig. 2)  •  2. Synchronised Ray Solver'; },
+          panelTitle() { return 'Convergence landscape and synchronised ray solver'; },
           _grid() {
             if (this._g) return this._g;
             const N = 440, v = new Float32Array(N * N), mask = new Uint8Array(N * N);
@@ -6331,8 +6436,8 @@ const MODULES = [
           render(ctx, w, h, frame) {
             const p = this.params, g = this._grid(), small = w < 440;
             ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
-            const padL = small ? 46 : 56, padR = small ? 14 : 22, plotW = w - padL - padR;
-            const barBand = 34, axisH = 30, top = 8, gap = 12, bottomAxis = 32;
+            const padL = small ? 60 : 68, padR = small ? 14 : 22, plotW = w - padL - padR;
+            const barBand = 48, axisH = 30, top = 8, gap = 12, bottomAxis = 32;
             const avail = h - top - axisH - barBand - gap - bottomAxis - 6, h1 = avail * 0.56, h2 = avail * 0.44;
             const fontS = `500 ${small ? 8.5 : 9.5}px "JetBrains Mono", monospace`, fontL = `600 ${small ? 9.5 : 10.5}px Inter, sans-serif`;
             // ---- panel 1: convergence landscape ----
@@ -6347,12 +6452,12 @@ const MODULES = [
             ctx.textAlign = 'right'; for (let t = 0; t <= 6; t += 1) { ctx.beginPath(); ctx.moveTo(x0 - 4, py(t)); ctx.lineTo(x0, py(t)); ctx.stroke(); ctx.fillText(String(t), x0 - 7, py(t) + 3); }
             ctx.textAlign = 'center'; [-1, -0.5, 0, 0.5, 1].forEach((d) => { ctx.beginPath(); ctx.moveTo(px(d), y0 + h1); ctx.lineTo(px(d), y0 + h1 + 4); ctx.stroke(); ctx.fillText(d.toFixed(1), px(d), y0 + h1 + 15); });
             ctx.font = fontL; ctx.fillText('d', x0 + plotW / 2, y0 + h1 + 27);
-            ctx.save(); ctx.translate(11, y0 + h1 / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('τ', 0, 0); ctx.restore();
+            ylab(ctx, 'Depth τ', 10, y0 + h1 / 2, small);
             // colour bar below the axis, on the dark title-style band
-            const by = y0 + h1 + axisH; ctx.fillStyle = '#1e293b'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x0, by, plotW, barBand - 4, 6); else ctx.rect(x0, by, plotW, barBand - 4); ctx.fill();
-            const cbw = plotW * 0.72, cbx = x0 + (plotW - cbw) / 2; const cg = ctx.createLinearGradient(cbx, 0, cbx + cbw, 0); for (let k = 0; k <= 10; k++) { const u = k / 10; const r = u < 0.746 ? 0.652 * u / 0.746 : 0.652 + 0.348 * (u - 0.746) / 0.254, gg = u < 0.365 ? 0.319 * u / 0.365 : u < 0.746 ? 0.319 + 0.459 * (u - 0.365) / 0.381 : 0.778 + 0.222 * (u - 0.746) / 0.254, bb = u < 0.365 ? 0.444 * u / 0.365 : 0.444 + 0.556 * (u - 0.365) / 0.635; cg.addColorStop(u, `rgb(${Math.round(255 * Math.min(1, u * 0.875 + (u > 0.75 ? 0.0 : 0)) * 0 + 255 * (r))},${Math.round(255 * gg)},${Math.round(255 * bb)})`); }
-            ctx.fillStyle = cg; ctx.fillRect(cbx, by + 5, cbw, 8); ctx.fillStyle = '#cbd5e1'; ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`; ctx.textAlign = 'center';
-            [-10, -8, -6, -4, -2, 0].forEach((v) => ctx.fillText(String(v), cbx + cbw * (v + 10) / 10, by + 24)); ctx.textAlign = 'left'; ctx.fillText('log10(−λ)', x0 + 8, by + 13);
+            const by = y0 + h1 + axisH;
+            const cbw = plotW, cbx = x0; const cg = ctx.createLinearGradient(cbx, 0, cbx + cbw, 0); for (let k = 0; k <= 10; k++) { const u = k / 10; const r = u < 0.746 ? 0.652 * u / 0.746 : 0.652 + 0.348 * (u - 0.746) / 0.254, gg = u < 0.365 ? 0.319 * u / 0.365 : u < 0.746 ? 0.319 + 0.459 * (u - 0.365) / 0.381 : 0.778 + 0.222 * (u - 0.746) / 0.254, bb = u < 0.365 ? 0.444 * u / 0.365 : 0.444 + 0.556 * (u - 0.365) / 0.635; cg.addColorStop(u, `rgb(${Math.round(255 * Math.min(1, u * 0.875 + (u > 0.75 ? 0.0 : 0)) * 0 + 255 * (r))},${Math.round(255 * gg)},${Math.round(255 * bb)})`); }
+            ctx.fillStyle = cg; ctx.fillRect(cbx, by + 3, cbw, 10); ctx.fillStyle = '#cbd5e1'; ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`; ctx.textAlign = 'center';
+            [-10, -8, -6, -4, -2, 0].forEach((v) => ctx.fillText(String(v), cbx + cbw * (v + 10) / 10, by + 25)); ctx.textAlign = 'center'; ctx.font = fontL; ctx.fillText('log₁₀(−λ)', x0 + plotW / 2, by + 41);
             // ---- panel 2: ray solver ----
             const y2 = by + barBand + gap, tau = p.tau;
             const qx = (x) => x0 + plotW * (x + 1) / 2, qz = (z) => y2 + h2 * (-z / tau) * 0.98 + h2 * 0.01;
@@ -6372,7 +6477,7 @@ const MODULES = [
             [-1, -0.5, 0, 0.5, 1].forEach((x) => { ctx.beginPath(); ctx.moveTo(qx(x), y2 + h2); ctx.lineTo(qx(x), y2 + h2 + 4); ctx.stroke(); ctx.fillText(x.toFixed(1), qx(x), y2 + h2 + 15); });
             ctx.textAlign = 'right'; [0, -tau / 2, -tau].forEach((z) => { ctx.beginPath(); ctx.moveTo(x0 - 4, qz(z)); ctx.lineTo(x0, qz(z)); ctx.stroke(); ctx.fillText(z.toFixed(2), x0 - 7, qz(z) + 3); });
             ctx.textAlign = 'center'; ctx.font = fontL; ctx.fillText('x', x0 + plotW / 2, y2 + h2 + 28);
-            ctx.save(); ctx.translate(11, y2 + h2 / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('z', 0, 0); ctx.restore();
+            ylab(ctx, 'Vertical axis z', 10, y2 + h2 / 2, small);
           }
         },
 
@@ -6434,7 +6539,7 @@ const MODULES = [
       const xMax = two ? 50.0 : 40.0, t = frame * (two ? 0.045 : 0.09);
       this._spec();
       const isNarrow = w < 440;
-      const padL = isNarrow ? 46 : 58, padR = isNarrow ? 18 : 28, padT = 16, padB = isNarrow ? 50 : 54;
+      const padL = isNarrow ? 56 : 66, padR = isNarrow ? 18 : 28, padT = 16, padB = isNarrow ? 50 : 54;
       const pw = Math.max(100, w - padL - padR), ph = Math.max(100, h - padT - padB);
       const A = this._rangeFor(two);           // symmetric range: zero sits exactly in the middle
       const mx = (x) => padL + pw * ((x + xMax) / (2 * xMax));
@@ -6455,7 +6560,7 @@ const MODULES = [
       xt.forEach((v) => { ctx.beginPath(); ctx.moveTo(mx(v), padT + ph); ctx.lineTo(mx(v), padT + ph + 4); ctx.stroke(); ctx.fillText(String(v), mx(v), padT + ph + 16); });
       ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`;
       ctx.fillText('Distance x (m)', padL + pw / 2, padT + ph + (isNarrow ? 34 : 38));
-      ctx.save(); ctx.translate(13, padT + ph / 2); ctx.rotate(-Math.PI / 2);
+      ctx.save(); ctx.translate(11, padT + ph / 2); ctx.rotate(-Math.PI / 2);
       ctx.fillText('Surface elevation \u03b7 (m)', 0, 0); ctx.restore();
       const NX = Math.max(600, Math.floor(pw * 1.4));
       ctx.save(); ctx.beginPath(); ctx.rect(padL, padT, pw, ph); ctx.clip();
@@ -6485,8 +6590,31 @@ const MODULES = [
     references: [
       'Shakura, N. I., & Sunyaev, R. A. (1973). Black holes in binary systems. Astronomy & Astrophysics, 24, 337-355.'
     ],
-    panelTitle() { return 'Hyper-Dense Orbiting Haze & Glowing Event Horizon Ring'; },
-    getTelemetry(frame) { return `frame ${frame + 1} / 320  |  r_h = 0.75  |  particles ~ ${this._sim ? this._sim.n : 0}`; },
+    options: [{ id: 'browser', label: 'Browser run (live)' }, { id: 'gpu', label: 'GPU-class run (400,000 particles)' }],
+    optionLabel: 'Run',
+    view: 'browser',
+    viewHelp(v) {
+      return v === 'browser'
+        ? 'Browser run: about 4,200 particles integrated live in JavaScript on your own device, drawn as glowing sprites. It follows the same orbit, shear and inward-drift rules as the Python script, with a reduced particle count so phones stay smooth.'
+        : 'GPU-class run: the same orbit, shear and drift rules with about 400,000 particles (growing to roughly 840,000 as matter streams in), accumulated into a density image. It is pre-rendered by black_hole_gpu_density.py, which uses CuPy when a GPU is present and NumPy otherwise; these frames were produced on a CPU, and the same file takes millions of particles on a Colab GPU.';
+    },
+    panelTitle() { return this.view === 'gpu' ? 'Orbiting haze and event horizon ring: 400,000-particle density run (pre-rendered)' : 'Hyper-Dense Orbiting Haze & Glowing Event Horizon Ring'; },
+    getTelemetry(frame) { return this.view === 'gpu' ? `step ${Math.round(frame * 319 / 319) + 1} / 320  |  r_h = 0.75  |  particles ~ ${Math.round(400 + 440 * frame / 319)} thousand  |  pre-rendered` : `frame ${frame + 1} / 320  |  r_h = 0.75  |  particles ~ ${this._sim ? this._sim.n : 0}`; },
+    _axes09(ctx, left, top, side, cx, cy, sc, isNarrow) {
+      // axes (both restored): box, ticks and labels
+      ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 1; ctx.strokeRect(left, top, side, side);
+      ctx.fillStyle = '#cbd5e1'; ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
+      [-4, -2, 0, 2, 4].forEach((v) => {
+        const px = cx + v * sc, py = cy - v * sc;
+        ctx.beginPath(); ctx.moveTo(px, top + side); ctx.lineTo(px, top + side + 4); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(left - 4, py); ctx.lineTo(left, py); ctx.stroke();
+        ctx.textAlign = 'center'; ctx.fillText(String(v), px, top + side + 15);
+        ctx.textAlign = 'right'; ctx.fillText(String(v), left - 7, py + 3);
+      });
+      ctx.textAlign = 'center'; ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`; ctx.fillStyle = '#e2e8f0';
+      ctx.fillText('x / r_g', cx, top + side + (isNarrow ? 29 : 31));
+      ctx.save(); ctx.translate(11, cy); ctx.rotate(-Math.PI / 2); ctx.fillText('y / r_g', 0, 0); ctx.restore();
+    },
     render(ctx, w, h, frame) {
       const RH = 0.75, SP = 8.5, ZL = 4.5;
       let sim = this._sim;
@@ -6500,8 +6628,8 @@ const MODULES = [
         }
         this._sim = sim = { f: -1, xs, ys, n: xs.length, rnd };
       };
-      if (!sim || frame < sim.f) reset();
-      while (sim.f < frame) {
+      if (this.view !== 'gpu' && (!sim || frame < sim.f)) reset();
+      while (this.view !== 'gpu' && sim.f < frame) {
         const rnd = sim.rnd, xs = sim.xs, ys = sim.ys;
         for (let i = 0; i < 15; i++) {
           const wall = Math.floor(rnd() * 4);
@@ -6534,6 +6662,15 @@ const MODULES = [
       const fog = ctx.createRadialGradient(cx, cy, RH * sc, cx, cy, side * 0.75);
       fog.addColorStop(0, 'rgba(255,120,40,0.20)'); fog.addColorStop(0.35, 'rgba(150,50,120,0.13)'); fog.addColorStop(0.7, 'rgba(40,30,110,0.07)'); fog.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = fog; ctx.fillRect(left, top, side, side);
+      if (this.view === 'gpu') {
+        const n = 64, pos = frame * (n - 1) / 319, i0 = Math.min(n - 1, Math.floor(pos)), i1 = Math.min(n - 1, i0 + 1), tt = pos - i0, A = frameImg('m09_gpu', i0), B = frameImg('m09_gpu', i1);
+        ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+        if (A) { ctx.drawImage(A, left, top, side, side); if (B && tt > 0) { ctx.globalAlpha = tt; ctx.drawImage(B, left, top, side, side); ctx.globalAlpha = 1; } }
+        else { ctx.fillStyle = '#64748b'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Loading frames…', cx, cy); }
+        ctx.restore();
+        this._axes09(ctx, left, top, side, cx, cy, sc, isNarrow);
+        return;
+      }
       const xs = sim.xs, ys = sim.ys;
       const OW = Math.max(60, Math.round(side / 2)), OH = OW;
       if (!this._oc) this._oc = document.createElement('canvas');
@@ -6561,7 +6698,7 @@ const MODULES = [
       // bloom: the low-resolution accumulation, scaled up smoothly, added over the scene (two widths)
       ctx.globalCompositeOperation = 'lighter'; ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
       ctx.globalAlpha = 0.85; ctx.drawImage(oc, left - side * 0.02, top - side * 0.02, side * 1.04, side * 1.04);
-      ctx.globalAlpha = 0.35; ctx.drawImage(oc, left + side * 0.015, top + side * 0.015, side * 0.97, side * 0.97);
+      ctx.globalAlpha = 0.35; ctx.drawImage(oc, left - side * 0.04, top - side * 0.04, side * 1.08, side * 1.08);
       ctx.globalAlpha = 1;
       // crisp particles on top
       for (let i = 0; i < xs.length; i++) {
@@ -6570,7 +6707,7 @@ const MODULES = [
         const size = 0.6 + 2.8 * Math.pow(nd, 1.1);
         const prox = 0.2 + 0.8 * Math.max(0, Math.min(1, (SP - r) / (SP - RH)));
         ctx.fillStyle = colour(prox, 0.85);
-        ctx.fillRect(cx + xs[i] * sc - size / 2, cy - ys[i] * sc - size / 2, size, size);
+        if (size > 1.4) { ctx.beginPath(); ctx.arc(cx + xs[i] * sc, cy - ys[i] * sc, size / 2, 0, 6.2832); ctx.fill(); } else ctx.fillRect(cx + xs[i] * sc - size / 2, cy - ys[i] * sc - size / 2, size, size);
       }
       // glowing photon ring just outside the horizon
       const rg = ctx.createRadialGradient(cx, cy, RH * sc * 0.98, cx, cy, RH * sc * 1.9);
@@ -6580,19 +6717,7 @@ const MODULES = [
       ctx.fillStyle = '#000000';
       ctx.beginPath(); ctx.arc(cx, cy, RH * sc, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
-      // axes (both restored): box, ticks and labels
-      ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 1; ctx.strokeRect(left, top, side, side);
-      ctx.fillStyle = '#cbd5e1'; ctx.font = `500 ${isNarrow ? 8.5 : 9.5}px "JetBrains Mono", monospace`;
-      [-4, -2, 0, 2, 4].forEach((v) => {
-        const px = cx + v * sc, py = cy - v * sc;
-        ctx.beginPath(); ctx.moveTo(px, top + side); ctx.lineTo(px, top + side + 4); ctx.stroke();
-        ctx.beginPath(); ctx.moveTo(left - 4, py); ctx.lineTo(left, py); ctx.stroke();
-        ctx.textAlign = 'center'; ctx.fillText(String(v), px, top + side + 15);
-        ctx.textAlign = 'right'; ctx.fillText(String(v), left - 7, py + 3);
-      });
-      ctx.textAlign = 'center'; ctx.font = `600 ${isNarrow ? 9.5 : 10.5}px Inter, sans-serif`; ctx.fillStyle = '#e2e8f0';
-      ctx.fillText('x / r_g', cx, top + side + (isNarrow ? 29 : 31));
-      ctx.save(); ctx.translate(11, cy); ctx.rotate(-Math.PI / 2); ctx.fillText('y / r_g', 0, 0); ctx.restore();
+      this._axes09(ctx, left, top, side, cx, cy, sc, isNarrow);
     }
   },
 
@@ -6613,11 +6738,16 @@ const MODULES = [
       'Lamb, H. (1932). Hydrodynamics (6th ed.). Cambridge University Press.',
       'Whitham, G. B. (1974). Linear and Nonlinear Waves. Wiley.'
     ],
-    options: [{ id: 'single', label: 'Scenario 1' }, { id: 'twin', label: 'Scenario 2' }, { id: 'delayed', label: 'Scenario 3' }, { id: 'heights', label: 'Scenario 4' }],
+    options: [{ id: 'single', label: 'Scenario 1' }, { id: 'twin', label: 'Scenario 2' }, { id: 'delayed', label: 'Scenario 3' }, { id: 'heights', label: 'Scenario 4' }, { id: 'custom', label: 'Custom' }],
+    controls: [{ id: 'nPeb', label: 'Number of pebbles', min: 1, max: 2, step: 1, fmt: (v) => String(Math.round(v)) }, { id: 'h1', label: 'Drop height, pebble 1', min: 1, max: 12, step: 0.5, fmt: (v) => v.toFixed(1) + ' m' }, { id: 'h2', label: 'Drop height, pebble 2', min: 1, max: 12, step: 0.5, fmt: (v) => v.toFixed(1) + ' m' }, { id: 'delay', label: 'Release delay, pebble 2', min: 0, max: 3, step: 0.1, fmt: (v) => v.toFixed(1) + ' s' }],
+    params: { nPeb: 2, h1: 6, h2: 3, delay: 0 },
+    controlViews: ['custom'],
+    onParams() { m3dBuildCustom(this.params); },
+    onView(v) { if (v === 'custom') m3dBuildCustom(this.params); },
     optionLabel: 'Scenario',
     view: 'single',
     panelTitle() { return M3D_SCN[this.view].title + ': surface \u03b7(x, y, t) above, centreline profile \u03b7(x, 0) below'; },
-    getTelemetry(frame) { return `t = ${(frame * 0.045).toFixed(2)} s  |  damping 0.14  |  ` + ({ single: 'drop height 6 m', twin: 'two drops, 6 m, \u00b18 m apart', delayed: 'second drop delayed 1.5 s', heights: 'drop heights 8 m and 3 m' })[this.view]; },
+    getTelemetry(frame) { const q = this.params; return `t = ${(frame * 0.045).toFixed(2)} s  |  damping 0.14  |  ` + ({ single: 'drop height 6 m', twin: 'two drops, 6 m, \u00b18 m apart', delayed: 'second drop delayed 1.5 s', heights: 'drop heights 8 m and 3 m', custom: Math.round(q.nPeb) === 1 ? `one pebble, ${q.h1} m` : `two pebbles, ${q.h1} m and ${q.h2} m, delay ${q.delay.toFixed(1)} s` })[this.view]; },
     render(ctx, w, h, frame) { m3dDraw(ctx, w, h, frame, [M3D_SCN[this.view]], 1, 1, true); }
   },
   {
@@ -6638,6 +6768,19 @@ const MODULES = [
     options: [{ id: 'S', label: 'Salinity' }, { id: 'T', label: 'Temperature' }, { id: 'W', label: 'Vorticity' }, { id: 'T4', label: 'T4 512\u00b2' }, { id: 'L4', label: 'L4 1024\u00b2' }, { id: 'A100', label: 'A100 2048\u00b2' }],
     optionLabel: 'View',
     view: 'S',
+    options2For(v) { return SALT_LISTS[v === 'W' ? 'diverging' : 'scalar']; },
+    getScheme(v) { return SALT_PICK[v === 'W' ? 'diverging' : 'scalar']; },
+    setScheme(v, name) { SALT_PICK[v === 'W' ? 'diverging' : 'scalar'] = name; },
+    viewHelp(v) {
+      return ({
+        S: 'Salinity S (CPU, 768\u00b2 grid): the quantity that drives the instability. Salty water (top) sits above fresh water (bottom); because heat diffuses about 100 times faster than salt, a displaced blob keeps its salt but loses its heat and the fingers lengthen.',
+        T: 'Temperature T (same CPU run): heat diffuses much faster than salt, so the temperature field is smooth where the salinity field still has sharp fingers. Comparing S and T shows why double-diffusion works.',
+        W: 'Vorticity \u03c9 (same CPU run): the rotation of the flow. Red and blue are opposite senses of rotation; the sign alternates across each finger and marks where the plumes shear into mushroom caps.',
+        T4: 'Salinity from the same solver run on a Colab T4 GPU: 512\u00b2 grid, float32, the quickest and coarsest tier.',
+        L4: 'Salinity from a Colab L4 GPU run: 1024\u00b2 grid, float32, four times as many cells as the T4 run, so thinner fingers are resolved.',
+        A100: 'Salinity from a Colab A100 GPU run: 2048\u00b2 grid, float32, the finest tier. Use the readout below the figure to compare mixing-layer growth between tiers.'
+      })[v];
+    },
     panelTitle() { return ({ S: 'Salinity S (768\u00b2 CPU run)', T: 'Temperature T (768\u00b2 CPU run)', W: 'Vorticity \u03c9 (768\u00b2 CPU run)', T4: 'Salinity S, Colab T4 GPU (512\u00b2, float32)', L4: 'Salinity S, Colab L4 GPU (1024\u00b2, float32)', A100: 'Salinity S, Colab A100 GPU (2048\u00b2, float64)' })[this.view]; },
     getTelemetry(frame) {
       const d = SALT_DIAG[({ S: 'CPU768', T: 'CPU768', W: 'CPU768' })[this.view] || this.view];
@@ -6647,21 +6790,19 @@ const MODULES = [
     },
     render(ctx, w, h, frame) {
       const id = ({ S: 'm10', T: 'm10t', W: 'm10w', T4: 'm10_t4', L4: 'm10_l4', A100: 'm10_a100' })[this.view], n = ({ S: 120, T: 61, W: 61, T4: 60, L4: 60, A100: 60 })[this.view];
-      const barH = 36;
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h);
+      const fam = this.view === 'W' ? 'diverging' : 'scalar', barH = 58;
+      ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
       ctx.save(); drawFrameCrops(ctx, w, h - barH, id, n, frame * (n - 1) / 239, [{ sx: 0, sy: 0, sw: 1, sh: 1 }]); ctx.restore();
-      // colour bar below the plot on the dark title-style band
-      const bandX = 6, bandW = w - 12, bandY = h - barH + 2, bandH = barH - 4;
-      ctx.fillStyle = '#0f172a'; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(bandX, bandY, bandW, bandH, 6); else ctx.rect(bandX, bandY, bandW, bandH); ctx.fill();
-      const bw = Math.min(260, w * 0.55), bx = (w - bw) / 2 + 10, by = bandY + 5;
-      const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
-      const stops = this.view === 'W' ? ['#053061', '#4393c3', '#f7f7f7', '#d6604d', '#67001f'] : ['#313695', '#74add1', '#ffffbf', '#f46d43', '#a50026'];
-      stops.forEach((c, i) => g.addColorStop(i / 4, c));
-      ctx.fillStyle = g; ctx.fillRect(bx, by, bw, 8);
-      ctx.fillStyle = '#cbd5e1'; ctx.font = '500 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
-      const labs = this.view === 'W' ? ['\u2212', '0', '+'] : ['0', '0.5', '1'];
-      ctx.fillText(labs[0], bx, by + 19); ctx.fillText(labs[1], bx + bw / 2, by + 19); ctx.fillText(labs[2], bx + bw, by + 19);
-      ctx.textAlign = 'right'; ctx.fillText(this.view === 'W' ? '\u03c9' : this.view === 'T' ? 'T' : 'S', bx - 8, by + 8);
+      // colour bar: exactly the width of the field, plain rectangle, on the dark surround
+      const dw = Math.min(w - 12, (h - barH - 12) * 768 / 615), bx = (w - dw) / 2, by = h - barH + 8;
+      const L = saltLut(SALT_PICK[fam]), g = ctx.createLinearGradient(bx, 0, bx + dw, 0);
+      for (let k = 0; k <= 16; k++) { const i = Math.round(k / 16 * 255) * 3; g.addColorStop(k / 16, `rgb(${L[i]},${L[i + 1]},${L[i + 2]})`); }
+      ctx.fillStyle = g; ctx.fillRect(bx, by, dw, 10);
+      ctx.fillStyle = DK_TXT; ctx.font = '500 9px "JetBrains Mono", monospace'; ctx.textAlign = 'center';
+      const labs = fam === 'diverging' ? ['\u2212max', '0', '+max'] : ['0', '0.5', '1'];
+      ctx.textAlign = 'left'; ctx.fillText(labs[0], bx, by + 23); ctx.textAlign = 'center'; ctx.fillText(labs[1], bx + dw / 2, by + 23); ctx.textAlign = 'right'; ctx.fillText(labs[2], bx + dw, by + 23);
+      ctx.textAlign = 'center'; ctx.font = '600 10px Inter, sans-serif';
+      ctx.fillText(({ S: 'Salinity S (0 = fresh, 1 = salty)', T: 'Temperature T (0 = cold, 1 = warm)', W: 'Vorticity \u03c9' })[this.view] || 'Salinity S (0 = fresh, 1 = salty)', w / 2, by + 40);
     }
   },
   {
@@ -6963,12 +7104,12 @@ const MODULES = [
       ctx.stroke();
       for (let i = 0; i < l1; i++) { ctx.fillStyle = '#0f172a'; ctx.fillRect(P.mx(i) - 1.5, P.my(d.reg[i]) - 1.5, 3, 3); }
       qpTail(ctx, P, (i) => i, d.reg, l1, 5);
-      P = qpAxes(ctx, panels[1], [1, 522], [-0.002, 0.08], { title: 'Absolute value of g(c)', xl: 'c' });
+      P = qpAxes(ctx, panels[1], [1, 522], [-0.002, 0.08], { title: 'Absolute value of g(c)', xl: 'c', yl: '|g(c)|' });
       const l2 = Math.floor(pr * 512);
       ctx.fillStyle = '#0f172a';
       for (let c = 0; c < l2; c++) ctx.fillRect(P.mx(c) - 0.7, P.my(Math.min(0.079, d.g[c])) - 0.7, 1.4, 1.4);
       qpTail(ctx, P, (i) => i, d.g, l2, 8);
-      P = qpAxes(ctx, panels[2], [0.4, 5.6], [Math.log10(2e-7), Math.log10(2)], { title: 'Continued fractions convergence', xl: 'step n', xt: [1, 2, 3, 4, 5], ylog: true });
+      P = qpAxes(ctx, panels[2], [0.4, 5.6], [Math.log10(2e-7), Math.log10(2)], { title: 'Continued fractions convergence', xl: 'step n', yl: 'Convergence error', xt: [1, 2, 3, 4, 5], ylog: true });
       const l3 = Math.min(5, Math.floor(pr * 5) + 1);
       ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.beginPath();
       for (let i = 0; i < l3; i++) { const px = P.mx(i + 1), py = P.my(Math.log10(d.err[i])); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
@@ -7026,10 +7167,35 @@ function drawArchiveCard(ctx, w, h, name) {
 
 /* ---- Frame-sequence modules: images rendered from the real Python scripts ---- */
 const FRAME_CACHE = {};
+const SALT_SCHEMES = {"RdYlBu_r": ["#313695", "#4574b3", "#74add1", "#aad8e9", "#e0f3f8", "#fffebe", "#fee090", "#fdad60", "#f46d43", "#d62f27", "#a50026"], "viridis": ["#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c", "#28ae80", "#5ec962", "#addc30", "#fde725"], "plasma": ["#0d0887", "#4c02a1", "#7e03a8", "#aa2395", "#cc4778", "#e66c5c", "#f89540", "#fdc527", "#f0f921"], "inferno": ["#000004", "#210c4a", "#57106e", "#8a226a", "#bc3754", "#e45a31", "#f98e09", "#f9cb35", "#fcffa4"], "cividis": ["#00224e", "#1a386f", "#434e6c", "#61656f", "#7d7c78", "#9b9476", "#bcae6c", "#dec958", "#fee838"], "GnBu": ["#f7fcf0", "#e0f3db", "#ccebc5", "#a7ddb5", "#7accc4", "#4db2d3", "#2a8bbe", "#0867ab", "#084081"], "Greys_r": ["#000000", "#202020", "#404040", "#606060", "#808080", "#a0a0a0", "#c0c0c0", "#e0e0e0", "#ffffff"], "turbo": ["#30123b", "#4559cb", "#3e9bfe", "#19d5cd", "#46f884", "#a4fc3c", "#e1dd37", "#fea431", "#f05b12", "#c32503", "#7a0403"], "RdBu_r": ["#053061", "#2065ab", "#4393c3", "#90c4dd", "#d1e5f0", "#f7f6f6", "#fddbc7", "#f3a481", "#d6604d", "#b1182b", "#67001f"], "coolwarm": ["#3b4cc0", "#5977e3", "#7b9ff9", "#9ebeff", "#c0d4f5", "#dddcdc", "#f2cbb7", "#f7ac8e", "#ee8468", "#d65244", "#b40426"], "Spectral_r": ["#5e4fa2", "#3387bc", "#66c2a5", "#aadca4", "#e6f598", "#fffebe", "#fee08b", "#fdad60", "#f46d43", "#d43d4f", "#9e0142"], "PRGn": ["#40004b", "#752982", "#9970ab", "#c1a4ce", "#e7d4e8", "#f6f7f6", "#d9f0d3", "#a5da9f", "#5aae61", "#1a7736", "#00441b"], "PuOr": ["#7f3b08", "#b25706", "#e08214", "#fcb761", "#fee0b6", "#f6f6f7", "#d8daeb", "#b1aad1", "#8073ac", "#532687", "#2d004b"]};
+const SALT_LISTS = {
+  scalar: [['RdYlBu_r', 'Original (red\u2013yellow\u2013blue)'], ['viridis', 'Viridis'], ['plasma', 'Plasma'], ['inferno', 'Inferno'], ['cividis', 'Cividis (colour-blind safe)'], ['GnBu', 'Ocean blues'], ['turbo', 'Turbo'], ['Greys_r', 'Greyscale']],
+  diverging: [['RdBu_r', 'Original (red\u2013blue)'], ['coolwarm', 'Coolwarm'], ['Spectral_r', 'Spectral'], ['PRGn', 'Purple\u2013green'], ['PuOr', 'Purple\u2013orange'], ['Greys_r', 'Greyscale']]
+};
+const SALT_PICK = { scalar: 'RdYlBu_r', diverging: 'RdBu_r' };
+const _saltLuts = {};
+function saltLut(name) {
+  if (_saltLuts[name]) return _saltLuts[name];
+  const st = SALT_SCHEMES[name].map((h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+  const L = new Uint8ClampedArray(768);
+  for (let i = 0; i < 256; i++) { const u = i / 255 * (st.length - 1), k = Math.min(st.length - 2, Math.floor(u)), f = u - k; for (let c = 0; c < 3; c++) L[i * 3 + c] = st[k][c] + (st[k + 1][c] - st[k][c]) * f; }
+  return (_saltLuts[name] = L);
+}
+function saltRecolor(id, rec) {          // frames are stored as 8-bit scalar images; the colour scheme is applied here
+  const name = SALT_PICK[id === 'm10w' ? 'diverging' : 'scalar'];
+  rec.col = rec.col || {};
+  if (rec.col[name]) return rec.col[name];
+  const img = rec.img, c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+  const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+  const d = x.getImageData(0, 0, c.width, c.height), p = d.data, L = saltLut(name);
+  for (let i = 0; i < p.length; i += 4) { const g = p[i] * 3; p[i] = L[g]; p[i + 1] = L[g + 1]; p[i + 2] = L[g + 2]; }
+  x.putImageData(d, 0, 0); c.naturalWidth = c.width; c.naturalHeight = c.height;
+  return (rec.col[name] = c);
+}
 function frameImg(id, i) {
   const key = id + '/' + i;
   let rec = FRAME_CACHE[key];
-  if (rec) return rec.ok ? rec.img : null;
+  if (rec) return rec.ok ? (id.indexOf('m10') === 0 ? saltRecolor(id, rec) : rec.img) : null;
   const img = new Image();
   rec = FRAME_CACHE[key] = { img, ok: false, tried: 0 };
   const bases = ['assets/', '../assets/', '/fluid-research/assets/', 'https://waqasrasul.github.io/fluid-research/assets/'];
@@ -7460,7 +7626,7 @@ function buildModuleCards() {
 
       <div class="p-4 sm:p-5 bg-slate-900/50 space-y-3">
         <div class="flex flex-nowrap items-center justify-between gap-3 text-[11px] font-mono">
-          <span data-role="telemetry" tabindex="0" title="Scroll sideways to read the full line" class="text-sky-300 whitespace-nowrap overflow-x-auto min-w-0 flex-1" style="scrollbar-width:thin">${escapeHtml(mod.getTelemetry(0))}</span>
+          <span data-role="telemetry" tabindex="-1" title="Scroll sideways to read the full line" class="text-sky-300 whitespace-nowrap overflow-x-auto min-w-0 flex-1 select-none" style="scrollbar-width:none;touch-action:pan-x pan-y;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding:8px 0">${escapeHtml(mod.getTelemetry(0))}</span>
           <span data-role="frame-label" class="text-slate-400 shrink-0">Frame 1 / ${mod.totalFrames}</span>
         </div>
 
@@ -7477,6 +7643,9 @@ function buildModuleCards() {
         ${(mod.options && mod.options.length) ? `<div data-role="options-bar" class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-mono text-slate-400 shrink-0">${escapeHtml(mod.optionLabel || 'View')}:</span>${mod.options.map((o) => `<button type="button" data-option="${escapeHtml(o.id)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors">${escapeHtml(o.label)}</button>`).join('')}</div>` : ''}
 
         ${(mod.controls && mod.controls.length) ? `<div data-role="controls-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2">${mod.controls.map((c) => `<label class="block text-[11px] font-mono text-slate-300"><span class="flex justify-between"><span>${escapeHtml(c.label)}</span><output data-ctl-out="${escapeHtml(c.id)}" class="text-sky-300"></output></span><input type="range" data-ctl="${escapeHtml(c.id)}" min="${c.min}" max="${c.max}" step="${c.step}" value="${mod.params[c.id]}" class="w-full accent-sky-400 cursor-pointer" /></label>`).join('')}</div>` : ''}
+
+        ${mod.options2For ? `<div data-role="options2-bar" class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-mono text-slate-400 shrink-0">${escapeHtml(mod.optionLabel2 || 'Colour scheme')}:</span><select data-option2 class="bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700 rounded-xl px-2.5 py-1.5"></select></div>` : ''}
+        ${mod.viewHelp ? `<p data-role="view-help" class="text-[11px] leading-relaxed text-slate-400"></p>` : ''}
 
         ${refsHtml}
       </div>
@@ -7540,9 +7709,17 @@ function buildModuleCards() {
     optBtns.forEach((bt) => bt.addEventListener('click', () => {
       mod.view = bt.getAttribute('data-option');
       if (typeof mod.onView === 'function') mod.onView(mod.view, st);
-      paintOptions(); applyViewUI();
+      paintOptions(); applyViewUI(); fillOpt2();
       renderSingleSimulation(st, true);
     }));
+    const opt2 = card.querySelector('[data-option2]'), helpEl = card.querySelector('[data-role="view-help"]');
+    const fillOpt2 = () => {
+      if (helpEl) helpEl.textContent = mod.viewHelp(mod.view);
+      if (!opt2) return;
+      const lst = mod.options2For(mod.view); opt2.innerHTML = lst.map((o) => `<option value="${escapeHtml(o[0])}">${escapeHtml(o[1])}</option>`).join('');
+      opt2.value = mod.getScheme(mod.view);
+    };
+    if (opt2) opt2.addEventListener('change', () => { mod.setScheme(mod.view, opt2.value); renderSingleSimulation(st, true); });
     const playRow = card.querySelector('[data-role="play-row"]'), ctlBar = card.querySelector('[data-role="controls-bar"]');
     const applyViewUI = () => {
       const v = mod.view || (mod.options && mod.options[0].id);
@@ -7557,7 +7734,7 @@ function buildModuleCards() {
       show();
       inp.addEventListener('input', () => { mod.params[id] = parseFloat(inp.value); if (typeof mod.onParams === 'function') mod.onParams(); show(); renderSingleSimulation(st, true); });
     });
-    applyViewUI();
+    applyViewUI(); fillOpt2();
     if (optBtns.length) paintOptions();
     st.box = card.querySelector('[data-role="canvas-box"]');
     st.ratioPortrait = parseAspect(mod.aspectClass, false);

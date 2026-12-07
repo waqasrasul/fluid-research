@@ -3,7 +3,7 @@
 Computational research by Waqas Rasul (MSc Applied Mathematics, Leeds; BSc Mathematics, Nottingham Trent).
 Live site: https://waqasrasul.github.io/fluid-research/
 
-13 modules in six sections. Each module has its real Python source in `research-scripts/` (also viewable and downloadable on the site with "Inspect .py" / "Download").
+13 modules (Module 09 now has a GPU-class run; Module 07 has a custom pebble option; Module 10 has selectable colour schemes) in six sections. Each module has its real Python source in `research-scripts/` (also viewable and downloadable on the site with "Inspect .py" / "Download").
 
 | Section | Contents |
 |---|---|
