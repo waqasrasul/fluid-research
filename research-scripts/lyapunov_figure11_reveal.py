@@ -159,23 +159,16 @@ def make_axis_flush(ax, x_min, x_max, y_min, y_max):
 
 # Apply the absolute flush updates to all subplots
 make_axis_flush(ax1, tau_min_a, tau_max_a, -1.3, 0.05)
-ax1.set_title(r"(a) Macro Parameter Band Landscape", pad=8)
+ax1.set_xlabel(r"Virtual Basin Depth ($\tau$)")
 ax1.set_ylabel(r"Exponent ($\lambda_+$)")
-ax1.axhline(y=0.0, color='#666666', lw=0.6, linestyle='--')
-ax1.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
 
 make_axis_flush(ax2, b_min, b_max, -0.6, 0.02)
-ax2.set_title(r"(b) First Structural Extension Window Zoom", pad=8)
+ax2.set_xlabel(r"Virtual Basin Depth ($\tau$)")
 ax2.set_ylabel(r"Exponent ($\lambda_+$)")
-ax2.axhline(y=0.0, color='#666666', lw=0.6, linestyle='--')
-ax2.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
 
 make_axis_flush(ax3, c_min, c_max, -0.25, 0.01)
-ax3.set_title(r"(c) Micro-Scale Nested Sub-Branch Fine Zoom", pad=8)
-ax3.set_xlabel(r"Virtual Basin Depth Parameter ($\tau$)")
+ax3.set_xlabel(r"Virtual Basin Depth ($\tau$)")
 ax3.set_ylabel(r"Exponent ($\lambda_+$)")
-ax3.axhline(y=0.0, color='#666666', lw=0.6, linestyle='--')
-ax3.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
 
 # --- GEOMETRIC SCREEN-PIXEL TRIGGER CALCULATIONS ---
 frame_trigger_b = int(((b_min - tau_min_a) / (tau_max_a - tau_min_a)) * frames_to_cross_screen)

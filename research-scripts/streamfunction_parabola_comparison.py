@@ -19,7 +19,11 @@ plt.rcParams['mathtext.fontset'] = 'stix'
 plt.rcParams['font.family'] = 'STIXGeneral'
 
 tau = 0.9
-grid_res = 350
+# Resolution tier: 'standard' (350 x 350 grid, 1200 rays) or 'hires' (1200 x 1200 grid, 4000 rays, 2000 bins).
+# Select with  M16_TIER=hires python streamfunction_parabola_comparison.py  (heavy: best run on a many-core machine or a Colab runtime).
+TIER = os.environ.get('M16_TIER', 'standard')
+HI = (TIER == 'hires')
+grid_res = 1200 if HI else 350
 xs = (2.0 / tau) - 3.0
 
 
@@ -51,7 +55,7 @@ z_bottom = -tau * (1.0 - X_grid**2)
 def compute_field(wavenumber_val, improved=False):
     x_collect, f_collect = [], []
     iterations = 20
-    samples = 1200
+    samples = 4000 if HI else 1200
 
     for x0 in np.linspace(-1.0, 1.0, samples):
         cx, cs = x0, (1.0 if x0 <= 0 else -1.0)
@@ -66,7 +70,7 @@ def compute_field(wavenumber_val, improved=False):
             f_collect.append(val)
             cx, cs = bimodal_forward(cx, cs)
 
-    bin_edges = np.linspace(-1.0, 1.0, 600)
+    bin_edges = np.linspace(-1.0, 1.0, 2000 if HI else 600)
     bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
     f_binned = np.zeros_like(bin_centers)
 
@@ -136,7 +140,7 @@ for frame, wn in enumerate(wavenumber_range):
 
     # --- Top Left: Benchmark f(x) ---
     ax_fx_b.plot(xb_b, f_b, color='#111111', lw=1.5)
-    ax_fx_b.axhline(0, color='gray', linestyle='--', lw=0.7, alpha=0.7)
+    ax_fx_b.axhline(0, color='#111111', lw=0.8)
     ax_fx_b.set_xlim(-1.05, 1.05)
     ax_fx_b.set_ylim(-1.2, 1.5)
     ax_fx_b.set_ylabel(r'$f(x)$', fontsize=10, fontweight='bold')
@@ -145,7 +149,7 @@ for frame, wn in enumerate(wavenumber_range):
 
     # --- Top Right: Improved f(x) (Clean, journal-style without fundamental interval key) ---
     ax_fx_i.plot(xb_i, f_i, color='#111111', lw=1.5)
-    ax_fx_i.axhline(0, color='gray', linestyle='--', lw=0.7, alpha=0.7)
+    ax_fx_i.axhline(0, color='#111111', lw=0.8)
     ax_fx_i.set_xlim(-1.05, 1.05)
     ax_fx_i.set_ylim(-1.2, 1.5)
     ax_fx_i.tick_params(axis='x', labelbottom=False, labelleft=False)

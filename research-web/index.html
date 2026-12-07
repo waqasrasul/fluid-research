@@ -1354,23 +1354,16 @@ def make_axis_flush(ax, x_min, x_max, y_min, y_max):
 
 # Apply the absolute flush updates to all subplots
 make_axis_flush(ax1, tau_min_a, tau_max_a, -1.3, 0.05)
-ax1.set_title(r"(a) Macro Parameter Band Landscape", pad=8)
+ax1.set_xlabel(r"Virtual Basin Depth ($\\tau$)")
 ax1.set_ylabel(r"Exponent ($\\lambda_+$)")
-ax1.axhline(y=0.0, color='#666666', lw=0.6, linestyle='--')
-ax1.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
 
 make_axis_flush(ax2, b_min, b_max, -0.6, 0.02)
-ax2.set_title(r"(b) First Structural Extension Window Zoom", pad=8)
+ax2.set_xlabel(r"Virtual Basin Depth ($\\tau$)")
 ax2.set_ylabel(r"Exponent ($\\lambda_+$)")
-ax2.axhline(y=0.0, color='#666666', lw=0.6, linestyle='--')
-ax2.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
 
 make_axis_flush(ax3, c_min, c_max, -0.25, 0.01)
-ax3.set_title(r"(c) Micro-Scale Nested Sub-Branch Fine Zoom", pad=8)
-ax3.set_xlabel(r"Virtual Basin Depth Parameter ($\\tau$)")
+ax3.set_xlabel(r"Virtual Basin Depth ($\\tau$)")
 ax3.set_ylabel(r"Exponent ($\\lambda_+$)")
-ax3.axhline(y=0.0, color='#666666', lw=0.6, linestyle='--')
-ax3.grid(True, linestyle=':', color='#cccccc', alpha=0.5)
 
 # --- GEOMETRIC SCREEN-PIXEL TRIGGER CALCULATIONS ---
 frame_trigger_b = int(((b_min - tau_min_a) / (tau_max_a - tau_min_a)) * frames_to_cross_screen)
@@ -1469,7 +1462,11 @@ plt.rcParams['mathtext.fontset'] = 'stix'
 plt.rcParams['font.family'] = 'STIXGeneral'
 
 tau = 0.9
-grid_res = 350
+# Resolution tier: 'standard' (350 x 350 grid, 1200 rays) or 'hires' (1200 x 1200 grid, 4000 rays, 2000 bins).
+# Select with  M16_TIER=hires python streamfunction_parabola_comparison.py  (heavy: best run on a many-core machine or a Colab runtime).
+TIER = os.environ.get('M16_TIER', 'standard')
+HI = (TIER == 'hires')
+grid_res = 1200 if HI else 350
 xs = (2.0 / tau) - 3.0
 
 
@@ -1501,7 +1498,7 @@ z_bottom = -tau * (1.0 - X_grid**2)
 def compute_field(wavenumber_val, improved=False):
     x_collect, f_collect = [], []
     iterations = 20
-    samples = 1200
+    samples = 4000 if HI else 1200
 
     for x0 in np.linspace(-1.0, 1.0, samples):
         cx, cs = x0, (1.0 if x0 <= 0 else -1.0)
@@ -1516,7 +1513,7 @@ def compute_field(wavenumber_val, improved=False):
             f_collect.append(val)
             cx, cs = bimodal_forward(cx, cs)
 
-    bin_edges = np.linspace(-1.0, 1.0, 600)
+    bin_edges = np.linspace(-1.0, 1.0, 2000 if HI else 600)
     bin_centers = 0.5 * (bin_edges[:-1] + bin_edges[1:])
     f_binned = np.zeros_like(bin_centers)
 
@@ -1586,7 +1583,7 @@ for frame, wn in enumerate(wavenumber_range):
 
     # --- Top Left: Benchmark f(x) ---
     ax_fx_b.plot(xb_b, f_b, color='#111111', lw=1.5)
-    ax_fx_b.axhline(0, color='gray', linestyle='--', lw=0.7, alpha=0.7)
+    ax_fx_b.axhline(0, color='#111111', lw=0.8)
     ax_fx_b.set_xlim(-1.05, 1.05)
     ax_fx_b.set_ylim(-1.2, 1.5)
     ax_fx_b.set_ylabel(r'$f(x)$', fontsize=10, fontweight='bold')
@@ -1595,7 +1592,7 @@ for frame, wn in enumerate(wavenumber_range):
 
     # --- Top Right: Improved f(x) (Clean, journal-style without fundamental interval key) ---
     ax_fx_i.plot(xb_i, f_i, color='#111111', lw=1.5)
-    ax_fx_i.axhline(0, color='gray', linestyle='--', lw=0.7, alpha=0.7)
+    ax_fx_i.axhline(0, color='#111111', lw=0.8)
     ax_fx_i.set_xlim(-1.05, 1.05)
     ax_fx_i.set_ylim(-1.2, 1.5)
     ax_fx_i.tick_params(axis='x', labelbottom=False, labelleft=False)
@@ -1723,10 +1720,10 @@ for frame in range(frames_count):
     progress = frame / (frames_count - 1.0)
     k_val = 6.0 + 6.0 * progress
 
-    fig, axes = plt.subplots(2, 2, figsize=(12.5, 9))
+    fig, axes = plt.subplots(2, 2, figsize=(12.5, 9.8))
     fig.patch.set_facecolor('#ffffff')
     ((ax_tl, ax_tr), (ax_bl, ax_br)) = axes
-    fig.subplots_adjust(top=0.84, bottom=0.08, left=0.08, right=0.92, hspace=0.28, wspace=0.15)
+    fig.subplots_adjust(top=0.84, bottom=0.07, left=0.08, right=0.92, hspace=0.46, wspace=0.14)
 
     for ax in axes.flat:
         ax.set_xlim(-1.05, 1.05)
@@ -1809,35 +1806,38 @@ for frame in range(frames_count):
 
     # Perfectly aligned colorbars with all energy ticks explicitly displayed
     divider_tl = make_axes_locatable(ax_tl)
-    cax_tl = divider_tl.append_axes("right", size="4%", pad=0.08)
-    cb_psi = fig.colorbar(cf_psi, cax=cax_tl)
+    cax_tl = divider_tl.append_axes("bottom", size="4%", pad=0.5)
+    cb_psi = fig.colorbar(cf_psi, cax=cax_tl, orientation='horizontal')
+    cb_psi.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
     cb_psi.formatter = formatter
     cb_psi.update_ticks()
-    cb_psi.ax.yaxis.set_tick_params(labelsize=9)
+    cb_psi.ax.xaxis.set_tick_params(labelsize=9)
     cb_psi.set_label(r'$\\psi$', fontsize=10, fontweight='bold')
 
     divider_tr = make_axes_locatable(ax_tr)
-    cax_tr = divider_tr.append_axes("right", size="4%", pad=0.08)
-    cb_energy = fig.colorbar(cf_energy, cax=cax_tr)
+    cax_tr = divider_tr.append_axes("bottom", size="4%", pad=0.5)
+    cb_energy = fig.colorbar(cf_energy, cax=cax_tr, orientation='horizontal')
     cb_energy.set_ticks([1e-3, 1e-2, 1e-1, 1.0, 10.0, 50.0])
     cb_energy.set_ticklabels(['0.001', '0.01', '0.10', '1.00', '10.00', '50.00'])
-    cb_energy.ax.yaxis.set_tick_params(labelsize=9)
+    cb_energy.ax.xaxis.set_tick_params(labelsize=9)
     cb_energy.set_label(r'$E_k$', fontsize=10, fontweight='bold')
 
     divider_bl = make_axes_locatable(ax_bl)
-    cax_bl = divider_bl.append_axes("right", size="4%", pad=0.08)
-    cb_press = fig.colorbar(cf_press, cax=cax_bl)
+    cax_bl = divider_bl.append_axes("bottom", size="4%", pad=0.5)
+    cb_press = fig.colorbar(cf_press, cax=cax_bl, orientation='horizontal')
+    cb_press.set_ticks([-1.5, -0.75, 0.0, 0.75, 1.5])
     cb_press.formatter = formatter
     cb_press.update_ticks()
-    cb_press.ax.yaxis.set_tick_params(labelsize=9)
+    cb_press.ax.xaxis.set_tick_params(labelsize=9)
     cb_press.set_label(r'$P$', fontsize=10, fontweight='bold')
 
     divider_br = make_axes_locatable(ax_br)
-    cax_br = divider_br.append_axes("right", size="4%", pad=0.08)
-    cb_vort = fig.colorbar(cf_vort, cax=cax_br)
+    cax_br = divider_br.append_axes("bottom", size="4%", pad=0.5)
+    cb_vort = fig.colorbar(cf_vort, cax=cax_br, orientation='horizontal')
+    cb_vort.set_ticks([-30, -15, 0, 15, 30])
     cb_vort.formatter = formatter
     cb_vort.update_ticks()
-    cb_vort.ax.yaxis.set_tick_params(labelsize=9)
+    cb_vort.ax.xaxis.set_tick_params(labelsize=9)
     cb_vort.set_label(r'$\\omega_y$', fontsize=10, fontweight='bold')
 
     frame_path = f"temp_frames/frame_{frame:04d}.png"
@@ -5728,9 +5728,9 @@ print(f"[SUCCESS] {k} frames written to {args.out}", flush=True)
     // align the left/right corners of the square with the left/right edges of the profile box below
     const pL = small ? 34 : 44, pR = 8, plotX0 = cx0 + 3 + pL, plotX1 = cx0 + 3 + (cw - 6) - pR, plotC = (plotX0 + plotX1) / 2, sw = (plotX1 - plotX0) / 0.9;
     renderIsometricSurface(ctx, { x: plotC - sw / 2, y: cy0 + off, w: sw, h: surfH }, f.Z, f.pebbles, -1.0, 8.5);
-    ctx.save(); ctx.strokeStyle = '#334155'; ctx.lineWidth = 1; ctx.strokeRect(cx0 + 3, cy0 + off, cw - 6, surfH);
+    ctx.save();
     ctx.fillStyle = DK_TXT; ctx.textAlign = 'left'; ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.fillText('Surface \u03b7(x, y, t)', cx0 + 10, cy0 + off + 14);
-    ctx.font = `500 ${small ? 8 : 9}px "JetBrains Mono", monospace`; ctx.fillStyle = '#94a3b8'; ctx.fillText('x, y: \u221240 \u2026 +40 m   |   \u03b7 exaggerated \u00d7' + gain.toFixed(1), cx0 + 10, cy0 + off + surfH - 8); ctx.restore();
+    ctx.restore();
     const py0 = cy0 + off + surfH + 4, ph = ch - surfH - (quiet ? 6 : 18);
     m3dDraw1D(ctx, cx0 + 3, py0, cw - 6, Math.max(20, ph), W.x1, f.P1, M3D_COL[i % 4], small, m3dRange(scn, t));
   });
@@ -5797,7 +5797,9 @@ function qpLine(ctx, P, arr, lim, col) {
 function qpTail(ctx, P, xf, arr, lim, n) {
   const pts = [];
   for (let k = Math.max(0, lim - n); k < lim; k++) pts.push([P.mx(xf(k)), P.my(Math.min(P.__ymax || 1e9, arr[k]))]);
+  ctx.save(); ctx.beginPath(); ctx.rect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0); ctx.clip();      // pointer never leaves its own chart
   laserPointer(ctx, pts, '#ef4444', 14 * n);
+  ctx.restore();
 }
 function qpLegend(ctx, P, items) {
   ctx.font = '500 8.5px "JetBrains Mono", monospace'; ctx.textAlign = 'left';
@@ -5889,9 +5891,9 @@ const MODULES = [
           fileName: 'wave_attractor_figure10_monochrome.py',
           badge: 'Module 02 • Maas (2005) Figure 10',
           title: 'Wave Attractor Limit Cycle in a Parabolic Channel',
-          subtitle: 'Rays bounce off the basin walls and surface until they lock onto the limit cycle (τ = 0.9, X₀ = 0.23). Choose the left characteristics, the right characteristics, or both.',
+          subtitle: 'Rays bounce off the basin walls and surface until they lock onto the limit cycle (τ = 0.9). Drag the X₀ slider to move the wave source and watch the same limit cycle attract rays from different starting points. Choose the left characteristics, the right characteristics, or both.',
           aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]',
-          totalFrames: 420,
+          totalFrames: 460,
           fps: 24,
           references: [
             'Maas, L. R. M. (2005). Wave attractors: linear yet nonlinear. International Journal of Bifurcation and Chaos, 15(9), 2757–2782.',
@@ -5900,12 +5902,16 @@ const MODULES = [
           options: [{ id: 'left', label: 'Left characteristics' }, { id: 'right', label: 'Right characteristics' }, { id: 'both', label: 'Both' }],
           optionLabel: 'Trace',
           view: 'left',
+          params: { x0: 0.23 },
+          controls: [{ id: 'x0', label: 'Wave source X₀', min: -0.95, max: 0.95, step: 0.01, fmt: (v) => v.toFixed(2) }],
+          controlViews: ['left', 'right', 'both'],
+          onParams() { this._tr = null; },
           panelTitle() { return 'Wave Attractor Limit Cycle in a Parabolic Channel (τ = 0.9): ' + ({ left: 'left characteristics', right: 'right characteristics', both: 'both characteristics' })[this.view]; },
           _trace(dirx) {
             // same algorithm as the Python script: surface reflection, parabolic-wall reflection with the critical-slope rule
-            const tau = 0.9, x0 = 0.23, pts = [[x0, 0]];
+            const tau = 0.9, x0 = this.params.x0, pts = [[x0, 0]];
             let x = x0, z = 0, dx = dirx, dz = -1;
-            for (let n = 0; n < 260; n++) {
+            for (let n = 0; n < 200; n++) {
               let tS = Infinity, tP = Infinity;
               if (dz > 0) { const ts = -z / dz; if (ts > 1e-5) { const xs = x + dx * ts; if (xs >= -1 && xs <= 1) tS = ts; } }
               const a = tau, b2 = 2 * tau * x * dx - dz, c = tau * x * x - tau - z, disc = b2 * b2 - 4 * a * c;
@@ -5917,8 +5923,8 @@ const MODULES = [
             }
             return pts;
           },
-          getTelemetry(frame) { const n = Math.min(260, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = 0.9  |  launch X0 = 0.23  |  converged after ~40 bounces`; },
-          _prog(frame) { return Math.max(0, (frame - 10) * 0.72); },
+          getTelemetry(frame) { const n = Math.min(200, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = 0.9  |  launch X0 = ${this.params.x0.toFixed(2)}  |  converged after ~40 bounces`; },
+          _prog(frame) { return Math.max(0, (frame - 10) * 0.42); },
           render(ctx, w, h, frame) {
             this._tr = this._tr || { left: this._trace(-1), right: this._trace(1) };
             const tau = 0.9, small = w < 440;
@@ -5962,8 +5968,8 @@ const MODULES = [
                 lasers.push([pts, fam === 'right' ? '#ef4444' : '#3b82f6']);
               }
             });
-            ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(0.23) - 4, my(0) - 4, 8, 8);
-            lasers.forEach(([pts, c]) => laserPointer(ctx, pts, c, 60));
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(mx(this.params.x0) - 4, my(0) - 4, 8, 8);
+            lasers.forEach(([pts, c]) => laserPointer(ctx, pts, c, 44));
             ctx.restore();
             ctx.font = `600 ${small ? 9 : 10}px Inter, sans-serif`; ctx.textAlign = 'left'; ctx.fillStyle = DK_TXT;
             ctx.fillText('\u25a1 wave source (X0)    - - transient web    \u2014 converged attractor', x0, h - 5);
@@ -6470,9 +6476,9 @@ const MODULES = [
             this._bounces = part.length - 1;
             ctx.strokeStyle = 'rgba(15,23,42,0.55)'; ctx.lineWidth = 1; ctx.lineJoin = 'round'; ctx.beginPath(); part.forEach((q, i) => { if (i === 0) ctx.moveTo(qx(q[0]), qz(q[1])); else ctx.lineTo(qx(q[0]), qz(q[1])); }); ctx.stroke();
             ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(1), qz(0)); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(-1), qz(-tau)); ctx.lineTo(qx(p.d), qz(-tau)); ctx.lineTo(qx(1), qz(0)); ctx.stroke();
-            ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(qx(p.x0) - 3.5, qz(0) - 3.5, 7, 7);
             laserPointer(ctx, part.slice(-8).map((q) => [qx(q[0]), qz(q[1])]), '#ef4444', 70);
             ctx.restore();
+            ctx.fillStyle = '#facc15'; ctx.fillRect(qx(p.x0) - 6, qz(0) - 6, 12, 12); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(qx(p.x0) - 6, qz(0) - 6, 12, 12);
             ctx.fillStyle = DK_TXT; ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.font = fontS; ctx.textAlign = 'center';
             [-1, -0.5, 0, 0.5, 1].forEach((x) => { ctx.beginPath(); ctx.moveTo(qx(x), y2 + h2); ctx.lineTo(qx(x), y2 + h2 + 4); ctx.stroke(); ctx.fillText(x.toFixed(1), qx(x), y2 + h2 + 15); });
             ctx.textAlign = 'right'; [0, -tau / 2, -tau].forEach((z) => { ctx.beginPath(); ctx.moveTo(x0 - 4, qz(z)); ctx.lineTo(x0, qz(z)); ctx.stroke(); ctx.fillText(z.toFixed(2), x0 - 7, qz(z) + 3); });
@@ -7108,14 +7114,15 @@ const MODULES = [
       const l2 = Math.floor(pr * 512);
       ctx.fillStyle = '#0f172a';
       for (let c = 0; c < l2; c++) ctx.fillRect(P.mx(c) - 0.7, P.my(Math.min(0.079, d.g[c])) - 0.7, 1.4, 1.4);
-      qpTail(ctx, P, (i) => i, d.g, l2, 8);
+      P.__ymax = 0.079; qpTail(ctx, P, (i) => i, d.g, l2, 8);
       P = qpAxes(ctx, panels[2], [0.4, 5.6], [Math.log10(2e-7), Math.log10(2)], { title: 'Continued fractions convergence', xl: 'step n', yl: 'Convergence error', xt: [1, 2, 3, 4, 5], ylog: true });
       const l3 = Math.min(5, Math.floor(pr * 5) + 1);
       ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.5; ctx.beginPath();
       for (let i = 0; i < l3; i++) { const px = P.mx(i + 1), py = P.my(Math.log10(d.err[i])); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
       ctx.stroke();
       for (let i = 0; i < l3 - 1; i++) { ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(P.mx(i + 1), P.my(Math.log10(d.err[i])), 3, 0, 6.2832); ctx.fill(); }
-      laserPointer(ctx, Array.from({ length: Math.min(l3, 2) }, (_, j) => { const i = l3 - Math.min(l3, 2) + j; return [P.mx(i + 1), P.my(Math.log10(d.err[i]))]; }), '#ef4444', 40);
+      ctx.save(); ctx.beginPath(); ctx.rect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0); ctx.clip();
+      laserPointer(ctx, Array.from({ length: Math.min(l3, 2) }, (_, j) => { const i = l3 - Math.min(l3, 2) + j; return [P.mx(i + 1), P.my(Math.log10(d.err[i]))]; }), '#ef4444', 40); ctx.restore();
     }
   },
   {
@@ -7129,9 +7136,13 @@ const MODULES = [
     id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function (Fig. 15)", title: "Parabolic Attractor Streamfunction \u03c8: Benchmark Model", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
     aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script \u2022 wavenumber k = ' + (6 + 8 * f / 159).toFixed(1),
+    options: [{ id: 'std', label: 'Standard run' }, { id: 'hi', label: 'High-resolution run' }],
+    optionLabel: 'Run',
+    view: 'std',
+    viewHelp(v) { return v === 'hi' ? 'High-resolution tier: a 1200 \u00d7 1200 grid, 4,000 launch rays per profile and 2,000 averaging bins (about 12 times more field points than the standard run), so the caustic beams and corner cells are sharper. It is pre-rendered by the same script with M16_TIER=hires, because that size is slow in a browser.' : 'Standard tier: a 350 \u00d7 350 grid with 1,200 launch rays per profile. This is the setting of the script as downloaded.'; },
+    getTelemetry(f) { return 'Rendered from the real script \u2022 ' + (this.view === 'hi' ? 'high-resolution run (1200 \u00d7 1200 grid)' : 'standard run (350 \u00d7 350 grid)') + ' \u2022 wavenumber k = ' + (6 + 8 * f / 159).toFixed(1); },
     panelTitle() { return 'Parabolic Wave Attractor: Benchmark Model (Maas & Lam, 1995, Fig. 15)'; },
-    render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.6 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
+    render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, this.view === 'hi' ? 'm16_hi' : 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.15, snap: true }, { sx: 0.04, sy: 0.35, sw: 0.46, sh: 0.45 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
   },
   {
     id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Caustic Streamfunction Suite and Benchmark Comparison", subtitle: "Choose one view at a time: the four caustic fields (stream function, kinetic energy density, pressure, vorticity) in the half-trapezoid, or the forcing f(x) with the benchmark and caustic streamfunction solutions over a varying wavenumber (Figures 3 and 4).",
@@ -7144,12 +7155,12 @@ const MODULES = [
     getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
     render(ctx, w, h, f) {
       if (this.view === 'benchL' || this.view === 'benchR') {
-        const sx = this.view === 'benchL' ? 0.02 : 0.51;
-        drawFrameCrops(ctx, w, h, 'm23_bench', 40, f * 39 / 159, [{ sx, sy: 0.06, sw: 0.47, sh: 0.81 }, { sx: 0.28, sy: 0.885, sw: 0.44, sh: 0.115, snap: true }]);
+        const L = this.view === 'benchL';
+        drawFrameCrops(ctx, w, h, 'm23_bench', 40, f * 39 / 159, [{ sx: L ? 0.16 : 0.585, sy: 0.075, sw: 0.3, sh: 0.052, snap: true }, { sx: L ? 0.035 : 0.5, sy: 0.127, sw: 0.455, sh: 0.173, snap: true }, { sx: L ? 0.035 : 0.5, sy: 0.30, sw: 0.455, sh: 0.565 }, { sx: 0.3, sy: 0.885, sw: 0.4, sh: 0.115, snap: true }]);
         return;
       }
-      const q = { psi: [0.03, 0.122, 0.47, 0.39], ek: [0.51, 0.122, 0.47, 0.39], p: [0.03, 0.578, 0.47, 0.412], w: [0.51, 0.578, 0.47, 0.412] }[this.view];
-      drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: 0.22, sy: 0.038, sw: 0.56, sh: 0.045, snap: true }, { sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
+      const q = { psi: [0.0, 0.085, 0.42, 0.425], ek: [0.585, 0.085, 0.415, 0.425], p: [0.0, 0.575, 0.42, 0.42], w: [0.585, 0.575, 0.415, 0.42] }[this.view];
+      drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: 0.25, sy: 0.005, sw: 0.5, sh: 0.08, snap: true }, { sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
     }
   },
 ];
@@ -7300,7 +7311,7 @@ fsOverlay.innerHTML = `
     <p id="fsTelemetry" class="text-[10px] font-mono text-slate-400 truncate"></p>
   </div>
   <div class="flex-1 min-h-0 p-2 sm:p-4 flex items-center justify-center" style="background:#020617">
-    <div id="fsCanvasWrap" class="w-full h-full rounded-xl overflow-hidden border border-slate-700/80 bg-white shadow-2xl" style="min-height:0">
+    <div id="fsCanvasWrap" class="w-full h-full overflow-hidden bg-[#0f172a]" style="min-height:0">
       <canvas id="fsCanvas" class="w-full h-full block"></canvas>
     </div>
   </div>
@@ -7618,7 +7629,7 @@ function buildModuleCards() {
 
       <div class="p-3 sm:p-4 bg-slate-950/60">
         <div data-role="panel-title" class="mb-2 text-center text-xs sm:text-sm font-semibold text-slate-200 min-h-[1.25rem]">${escapeHtml(mod.panelTitle ? mod.panelTitle() : '')}</div>
-        <div data-role="canvas-box" title="Tap to view full screen" class="relative w-full ${mod.aspectClass || 'aspect-[16/10]'} rounded-xl overflow-hidden border border-slate-700/70 bg-white shadow-inner cursor-zoom-in">
+        <div data-role="canvas-box" title="Tap to view full screen" class="relative w-full ${mod.aspectClass || 'aspect-[16/10]'} overflow-hidden bg-[#0f172a] cursor-zoom-in">
           <canvas class="w-full h-full block"></canvas>
         </div>
         <p class="mt-1.5 text-right text-[10px] font-mono text-slate-500">Tap the figure to expand</p>

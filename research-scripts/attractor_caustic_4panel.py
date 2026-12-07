@@ -67,10 +67,10 @@ for frame in range(frames_count):
     progress = frame / (frames_count - 1.0)
     k_val = 6.0 + 6.0 * progress
 
-    fig, axes = plt.subplots(2, 2, figsize=(12.5, 9))
+    fig, axes = plt.subplots(2, 2, figsize=(12.5, 9.8))
     fig.patch.set_facecolor('#ffffff')
     ((ax_tl, ax_tr), (ax_bl, ax_br)) = axes
-    fig.subplots_adjust(top=0.84, bottom=0.08, left=0.08, right=0.92, hspace=0.28, wspace=0.15)
+    fig.subplots_adjust(top=0.84, bottom=0.07, left=0.08, right=0.92, hspace=0.46, wspace=0.14)
 
     for ax in axes.flat:
         ax.set_xlim(-1.05, 1.05)
@@ -153,35 +153,38 @@ for frame in range(frames_count):
 
     # Perfectly aligned colorbars with all energy ticks explicitly displayed
     divider_tl = make_axes_locatable(ax_tl)
-    cax_tl = divider_tl.append_axes("right", size="4%", pad=0.08)
-    cb_psi = fig.colorbar(cf_psi, cax=cax_tl)
+    cax_tl = divider_tl.append_axes("bottom", size="4%", pad=0.5)
+    cb_psi = fig.colorbar(cf_psi, cax=cax_tl, orientation='horizontal')
+    cb_psi.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
     cb_psi.formatter = formatter
     cb_psi.update_ticks()
-    cb_psi.ax.yaxis.set_tick_params(labelsize=9)
+    cb_psi.ax.xaxis.set_tick_params(labelsize=9)
     cb_psi.set_label(r'$\psi$', fontsize=10, fontweight='bold')
 
     divider_tr = make_axes_locatable(ax_tr)
-    cax_tr = divider_tr.append_axes("right", size="4%", pad=0.08)
-    cb_energy = fig.colorbar(cf_energy, cax=cax_tr)
+    cax_tr = divider_tr.append_axes("bottom", size="4%", pad=0.5)
+    cb_energy = fig.colorbar(cf_energy, cax=cax_tr, orientation='horizontal')
     cb_energy.set_ticks([1e-3, 1e-2, 1e-1, 1.0, 10.0, 50.0])
     cb_energy.set_ticklabels(['0.001', '0.01', '0.10', '1.00', '10.00', '50.00'])
-    cb_energy.ax.yaxis.set_tick_params(labelsize=9)
+    cb_energy.ax.xaxis.set_tick_params(labelsize=9)
     cb_energy.set_label(r'$E_k$', fontsize=10, fontweight='bold')
 
     divider_bl = make_axes_locatable(ax_bl)
-    cax_bl = divider_bl.append_axes("right", size="4%", pad=0.08)
-    cb_press = fig.colorbar(cf_press, cax=cax_bl)
+    cax_bl = divider_bl.append_axes("bottom", size="4%", pad=0.5)
+    cb_press = fig.colorbar(cf_press, cax=cax_bl, orientation='horizontal')
+    cb_press.set_ticks([-1.5, -0.75, 0.0, 0.75, 1.5])
     cb_press.formatter = formatter
     cb_press.update_ticks()
-    cb_press.ax.yaxis.set_tick_params(labelsize=9)
+    cb_press.ax.xaxis.set_tick_params(labelsize=9)
     cb_press.set_label(r'$P$', fontsize=10, fontweight='bold')
 
     divider_br = make_axes_locatable(ax_br)
-    cax_br = divider_br.append_axes("right", size="4%", pad=0.08)
-    cb_vort = fig.colorbar(cf_vort, cax=cax_br)
+    cax_br = divider_br.append_axes("bottom", size="4%", pad=0.5)
+    cb_vort = fig.colorbar(cf_vort, cax=cax_br, orientation='horizontal')
+    cb_vort.set_ticks([-30, -15, 0, 15, 30])
     cb_vort.formatter = formatter
     cb_vort.update_ticks()
-    cb_vort.ax.yaxis.set_tick_params(labelsize=9)
+    cb_vort.ax.xaxis.set_tick_params(labelsize=9)
     cb_vort.set_label(r'$\omega_y$', fontsize=10, fontweight='bold')
 
     frame_path = f"temp_frames/frame_{frame:04d}.png"
