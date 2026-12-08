@@ -154,7 +154,7 @@ for frame in range(frames_count):
     # Perfectly aligned colorbars with all energy ticks explicitly displayed
     divider_tl = make_axes_locatable(ax_tl)
     cax_tl = divider_tl.append_axes("bottom", size="4%", pad=0.5)
-    cb_psi = fig.colorbar(cf_psi, cax=cax_tl, orientation='horizontal')
+    cb_psi = fig.colorbar(cf_psi, cax=cax_tl, orientation='horizontal', extend='neither')
     cb_psi.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
     cb_psi.formatter = formatter
     cb_psi.update_ticks()
@@ -163,7 +163,7 @@ for frame in range(frames_count):
 
     divider_tr = make_axes_locatable(ax_tr)
     cax_tr = divider_tr.append_axes("bottom", size="4%", pad=0.5)
-    cb_energy = fig.colorbar(cf_energy, cax=cax_tr, orientation='horizontal')
+    cb_energy = fig.colorbar(cf_energy, cax=cax_tr, orientation='horizontal', extend='neither')
     cb_energy.set_ticks([1e-3, 1e-2, 1e-1, 1.0, 10.0, 50.0])
     cb_energy.set_ticklabels(['0.001', '0.01', '0.10', '1.00', '10.00', '50.00'])
     cb_energy.ax.xaxis.set_tick_params(labelsize=9)
@@ -171,7 +171,7 @@ for frame in range(frames_count):
 
     divider_bl = make_axes_locatable(ax_bl)
     cax_bl = divider_bl.append_axes("bottom", size="4%", pad=0.5)
-    cb_press = fig.colorbar(cf_press, cax=cax_bl, orientation='horizontal')
+    cb_press = fig.colorbar(cf_press, cax=cax_bl, orientation='horizontal', extend='neither')
     cb_press.set_ticks([-1.5, -0.75, 0.0, 0.75, 1.5])
     cb_press.formatter = formatter
     cb_press.update_ticks()
@@ -180,7 +180,7 @@ for frame in range(frames_count):
 
     divider_br = make_axes_locatable(ax_br)
     cax_br = divider_br.append_axes("bottom", size="4%", pad=0.5)
-    cb_vort = fig.colorbar(cf_vort, cax=cax_br, orientation='horizontal')
+    cb_vort = fig.colorbar(cf_vort, cax=cax_br, orientation='horizontal', extend='neither')
     cb_vort.set_ticks([-30, -15, 0, 15, 30])
     cb_vort.formatter = formatter
     cb_vort.update_ticks()
@@ -188,6 +188,13 @@ for frame in range(frames_count):
     cb_vort.set_label(r'$\omega_y$', fontsize=10, fontweight='bold')
 
     frame_path = f"temp_frames/frame_{frame:04d}.png"
+    # Make each colourbar exactly as wide as its chart (left and right edges aligned)
+    fig.canvas.draw()
+    for _ax, _cax in ((ax_tl, cax_tl), (ax_tr, cax_tr), (ax_bl, cax_bl), (ax_br, cax_br)):
+        _p, _c = _ax.get_position(), _cax.get_position()
+        _cax.set_axes_locator(None)
+        _cax.set_position([_p.x0, _c.y0, _p.width, _c.height])
+
     plt.savefig(frame_path, dpi=150, bbox_inches='tight')
     plt.close(fig)
     gc.collect()

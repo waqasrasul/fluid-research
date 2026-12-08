@@ -1807,7 +1807,7 @@ for frame in range(frames_count):
     # Perfectly aligned colorbars with all energy ticks explicitly displayed
     divider_tl = make_axes_locatable(ax_tl)
     cax_tl = divider_tl.append_axes("bottom", size="4%", pad=0.5)
-    cb_psi = fig.colorbar(cf_psi, cax=cax_tl, orientation='horizontal')
+    cb_psi = fig.colorbar(cf_psi, cax=cax_tl, orientation='horizontal', extend='neither')
     cb_psi.set_ticks([-2.0, -1.5, -1.0, -0.5, 0.0, 0.5, 1.0])
     cb_psi.formatter = formatter
     cb_psi.update_ticks()
@@ -1816,7 +1816,7 @@ for frame in range(frames_count):
 
     divider_tr = make_axes_locatable(ax_tr)
     cax_tr = divider_tr.append_axes("bottom", size="4%", pad=0.5)
-    cb_energy = fig.colorbar(cf_energy, cax=cax_tr, orientation='horizontal')
+    cb_energy = fig.colorbar(cf_energy, cax=cax_tr, orientation='horizontal', extend='neither')
     cb_energy.set_ticks([1e-3, 1e-2, 1e-1, 1.0, 10.0, 50.0])
     cb_energy.set_ticklabels(['0.001', '0.01', '0.10', '1.00', '10.00', '50.00'])
     cb_energy.ax.xaxis.set_tick_params(labelsize=9)
@@ -1824,7 +1824,7 @@ for frame in range(frames_count):
 
     divider_bl = make_axes_locatable(ax_bl)
     cax_bl = divider_bl.append_axes("bottom", size="4%", pad=0.5)
-    cb_press = fig.colorbar(cf_press, cax=cax_bl, orientation='horizontal')
+    cb_press = fig.colorbar(cf_press, cax=cax_bl, orientation='horizontal', extend='neither')
     cb_press.set_ticks([-1.5, -0.75, 0.0, 0.75, 1.5])
     cb_press.formatter = formatter
     cb_press.update_ticks()
@@ -1833,7 +1833,7 @@ for frame in range(frames_count):
 
     divider_br = make_axes_locatable(ax_br)
     cax_br = divider_br.append_axes("bottom", size="4%", pad=0.5)
-    cb_vort = fig.colorbar(cf_vort, cax=cax_br, orientation='horizontal')
+    cb_vort = fig.colorbar(cf_vort, cax=cax_br, orientation='horizontal', extend='neither')
     cb_vort.set_ticks([-30, -15, 0, 15, 30])
     cb_vort.formatter = formatter
     cb_vort.update_ticks()
@@ -1841,6 +1841,13 @@ for frame in range(frames_count):
     cb_vort.set_label(r'$\\omega_y$', fontsize=10, fontweight='bold')
 
     frame_path = f"temp_frames/frame_{frame:04d}.png"
+    # Make each colourbar exactly as wide as its chart (left and right edges aligned)
+    fig.canvas.draw()
+    for _ax, _cax in ((ax_tl, cax_tl), (ax_tr, cax_tr), (ax_bl, cax_bl), (ax_br, cax_br)):
+        _p, _c = _ax.get_position(), _cax.get_position()
+        _cax.set_axes_locator(None)
+        _cax.set_position([_p.x0, _c.y0, _p.width, _c.height])
+
     plt.savefig(frame_path, dpi=150, bbox_inches='tight')
     plt.close(fig)
     gc.collect()
@@ -5889,9 +5896,9 @@ const MODULES = [
           id: 'm02',
           num: '02',
           fileName: 'wave_attractor_figure10_monochrome.py',
-          badge: 'Module 02 • Maas (2005) Figure 10',
+          badge: 'Module 02 • Maas (2005)',
           title: 'Wave Attractor Limit Cycle in a Parabolic Channel',
-          subtitle: 'Rays bounce off the basin walls and surface until they lock onto the limit cycle (τ = 0.9). Drag the X₀ slider to move the wave source and watch the same limit cycle attract rays from different starting points. Choose the left characteristics, the right characteristics, or both.',
+          subtitle: 'Rays bounce off the basin walls and surface until they lock onto the limit cycle (τ = 0.9 by default). Drag the X₀ slider to move the wave source and the τ slider to change the basin depth; Reset restores X₀ = 0.23 and τ = 0.9 and watch the same limit cycle attract rays from different starting points. Choose the left characteristics, the right characteristics, or both.',
           aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]',
           totalFrames: 460,
           fps: 24,
@@ -5902,14 +5909,15 @@ const MODULES = [
           options: [{ id: 'left', label: 'Left characteristics' }, { id: 'right', label: 'Right characteristics' }, { id: 'both', label: 'Both' }],
           optionLabel: 'Trace',
           view: 'left',
-          params: { x0: 0.23 },
-          controls: [{ id: 'x0', label: 'Wave source X₀', min: -0.95, max: 0.95, step: 0.01, fmt: (v) => v.toFixed(2) }],
+          params: { x0: 0.23, tau: 0.9 },
+          defaults: { x0: 0.23, tau: 0.9 },
+          controls: [{ id: 'x0', label: 'Wave source X₀', min: -0.95, max: 0.95, step: 0.01, fmt: (v) => v.toFixed(2) }, { id: 'tau', label: 'Vertical axis depth τ', min: 0.55, max: 1.0, step: 0.01, fmt: (v) => v.toFixed(2) }],
           controlViews: ['left', 'right', 'both'],
           onParams() { this._tr = null; },
-          panelTitle() { return 'Wave Attractor Limit Cycle in a Parabolic Channel (τ = 0.9): ' + ({ left: 'left characteristics', right: 'right characteristics', both: 'both characteristics' })[this.view]; },
+          panelTitle() { return 'Wave Attractor Limit Cycle in a Parabolic Channel (τ = ' + this.params.tau.toFixed(2) + '): ' + ({ left: 'left characteristics', right: 'right characteristics', both: 'both characteristics' })[this.view]; },
           _trace(dirx) {
             // same algorithm as the Python script: surface reflection, parabolic-wall reflection with the critical-slope rule
-            const tau = 0.9, x0 = this.params.x0, pts = [[x0, 0]];
+            const tau = this.params.tau, x0 = this.params.x0, pts = [[x0, 0]];
             let x = x0, z = 0, dx = dirx, dz = -1;
             for (let n = 0; n < 200; n++) {
               let tS = Infinity, tP = Infinity;
@@ -5923,11 +5931,11 @@ const MODULES = [
             }
             return pts;
           },
-          getTelemetry(frame) { const n = Math.min(200, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = 0.9  |  launch X0 = ${this.params.x0.toFixed(2)}  |  converged after ~40 bounces`; },
+          getTelemetry(frame) { const n = Math.min(200, Math.floor(this._prog(frame))); return `bounces = ${n}  |  τ = ${this.params.tau.toFixed(2)}  |  launch X0 = ${this.params.x0.toFixed(2)}  |  solid line = after bounce 45`; },
           _prog(frame) { return Math.max(0, (frame - 10) * 0.42); },
           render(ctx, w, h, frame) {
             this._tr = this._tr || { left: this._trace(-1), right: this._trace(1) };
-            const tau = 0.9, small = w < 440;
+            const tau = this.params.tau, small = w < 440;
             const padL = small ? 50 : 60, padR = 12, padT = 10, padB = small ? 50 : 56;
             const x0 = padL, x1 = w - padR, y0 = padT, y1 = h - padB;
             const mx = (v) => x0 + (x1 - x0) * (v + 1.1) / 2.2, my = (v) => y0 + (y1 - y0) * (0.15 - v) / 1.2;
@@ -5952,7 +5960,7 @@ const MODULES = [
             const lasers = [];
             families.forEach((fam) => {
               const P = this._tr[fam]; if (prog <= 0) return;
-              const tint = ['#000000', '#000000'];
+              const tint = [null, fam === 'right' ? '#dc2626' : '#1e3a8a'];
               const last = Math.min(P.length - 1, n0), split = 45;
               const path = (a, b2) => { ctx.beginPath(); for (let i = a; i <= b2; i++) { const px = mx(P[i][0]), py = my(P[i][1]); if (i === a) ctx.moveTo(px, py); else ctx.lineTo(px, py); } };
               let ex = P[last][0], ey = P[last][1];
@@ -5961,7 +5969,7 @@ const MODULES = [
               path(0, Math.min(last, split));
               if (last <= split) ctx.lineTo(mx(ex), my(ey));
               ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-              if (last >= split) { ctx.strokeStyle = tint[1]; ctx.lineWidth = 2; path(split, last); ctx.lineTo(mx(ex), my(ey)); ctx.stroke(); }
+              if (last >= split) { ctx.strokeStyle = tint[1]; ctx.lineWidth = this.view === 'both' ? (fam === 'left' ? 4 : 1.6) : 2; path(split, last); ctx.lineTo(mx(ex), my(ey)); ctx.stroke(); }
               // laser pointers: left characteristics = blue, right characteristics = red
               {
                 const pts = []; for (let i = Math.max(0, last - 6); i <= last; i++) pts.push([mx(P[i][0]), my(P[i][1])]); pts.push([mx(ex), my(ey)]);
@@ -5983,7 +5991,7 @@ const MODULES = [
           id: 'm03',
           num: '03',
           fileName: 'wave_attractor_bifurcation_scan.py',
-          badge: 'Module 03 • Bifurcation Scanner (Fig. 11)',
+          badge: 'Module 03 • Bifurcation Scanner',
           title: 'Parameter Space Bifurcation Diagram & Domain Structure',
           subtitle: 'Asymptotic Surface Reflections X∞ Across Virtual Basin Depth τ ∈ [0.50, 1.00]',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
@@ -6065,9 +6073,16 @@ const MODULES = [
             // Active vertical scan guide & #FF3B30 red laser dots at current tau
             const activePx = mapTopX(curTau);
             ctx.fillStyle = '#FF3B30';
-            for (const hv of curSlice.hits) {
-              const yy = mapTopY(hv);
-              laserPointer(ctx, [[Math.max(padL, activePx - 16), yy], [activePx, yy]], '#ef4444', 16, 0.55);
+            {
+              // thin the markers so a dense slice reads as a clean dotted scan line, not a solid red block
+              const hs = curSlice.hits, step = Math.max(1, Math.ceil(hs.length / 14));
+              let lastY = -1e9;
+              for (let q = 0; q < hs.length; q += step) {
+                const yy = mapTopY(hs[q]);
+                if (Math.abs(yy - lastY) < 7) continue;
+                lastY = yy;
+                laserPointer(ctx, [[Math.max(padL, activePx - 12), yy], [activePx, yy]], '#ef4444', 12, 0.4);
+              }
             }
 
             ctx.strokeStyle = DK_LINE;
@@ -6177,14 +6192,14 @@ const MODULES = [
           id: 'm04',
           num: '04',
           fileName: 'wave_attractor_figure9_zoom.py',
-          badge: 'Module 04 • Maas (2005) Figure 9',
+          badge: 'Module 04 • Maas (2005)',
           title: 'High-Resolution Fractal Space Expansion Zoom',
           subtitle: 'Self-Similar Arnold Tongue Sub-Branches Across τ ∈ [2/3, √5 − 1.5] (800-Step Convergence)',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
           totalFrames: 300,
           fps: 24,
           references: [
-            'Maas, L. R. M. (2005). Wave attractors: linear yet nonlinear. International Journal of Bifurcation and Chaos, 15(9), 2757–2782 (Figure 9).',
+            'Maas, L. R. M. (2005). Wave attractors: linear yet nonlinear. International Journal of Bifurcation and Chaos, 15(9), 2757–2782.',
             'Manders, A. M. M., & Maas, L. R. M. (2003). Observations of inertial waves in a rectangular basin with one sloping boundary. Journal of Fluid Mechanics, 493, 59–88.'
           ],
           getTelemetry(frame) {
@@ -6204,7 +6219,7 @@ const MODULES = [
             const padR = isNarrow ? 16 : 24;
             const padT = isNarrow ? 26 : 30;
             const padB = isNarrow ? 34 : 38;
-            const gapH = isNarrow ? 46 : 50;
+            const gapH = isNarrow ? 60 : 64;
 
             const plotW = Math.max(120, w - padL - padR);
             const availH = Math.max(160, h - padT - padB - gapH);
@@ -6258,9 +6273,16 @@ const MODULES = [
             // Red laser sweep dots (#FF3B30)
             const activePx = mapTopX(curTau);
             ctx.fillStyle = '#FF3B30';
-            for (const hv of curSlice.hits) {
-              const yy = mapTopY(hv);
-              laserPointer(ctx, [[Math.max(padL, activePx - 16), yy], [activePx, yy]], '#ef4444', 16, 0.55);
+            {
+              // thin the markers so a dense slice reads as a clean dotted scan line, not a solid red block
+              const hs = curSlice.hits, step = Math.max(1, Math.ceil(hs.length / 14));
+              let lastY = -1e9;
+              for (let q = 0; q < hs.length; q += step) {
+                const yy = mapTopY(hs[q]);
+                if (Math.abs(yy - lastY) < 7) continue;
+                lastY = yy;
+                laserPointer(ctx, [[Math.max(padL, activePx - 12), yy], [activePx, yy]], '#ef4444', 12, 0.4);
+              }
             }
 
             ctx.strokeStyle = DK_LINE;
@@ -7126,14 +7148,14 @@ const MODULES = [
     }
   },
   {
-    id: 'm15', num: '15', fileName: 'lyapunov_figure11_reveal.py', badge: "Module 15 \u2022 Lyapunov Exponents (Fig. 11)", title: "Lyapunov Exponents \u03bb\u208a across Three Nested Parameter Windows", subtitle: "Three-tier progressive reveal of the Lyapunov exponent against virtual basin depth \u03c4: macro band landscape, first structural window and micro-scale sub-branch. (Frames rendered from the real script.)",
+    id: 'm15', num: '15', fileName: 'lyapunov_figure11_reveal.py', badge: "Module 15 \u2022 Lyapunov Exponents", title: "Lyapunov Exponents \u03bb\u208a across Three Nested Parameter Windows", subtitle: "Three-tier progressive reveal of the Lyapunov exponent against virtual basin depth \u03c4: macro band landscape, first structural window and micro-scale sub-branch. (Frames rendered from the real script.)",
     aspectClass: 'aspect-[4/4.6] sm:aspect-[16/11]', totalFrames: 180, fps: 24, kind: 'frames', frameCount: 101,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
     getTelemetry: (f) => 'Rendered from the real script • reveal ' + Math.round(f / 179 * 100) + '%  (b starts when a reaches the window, c when b does)',
     render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm15', 101, Math.round(f * 100 / 179)); }
   },
   {
-    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function (Fig. 15)", title: "Parabolic Attractor Streamfunction \u03c8: Benchmark Model", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
+    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function", title: "Parabolic Attractor Streamfunction \u03a8", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
     aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
     options: [{ id: 'std', label: 'Standard run' }, { id: 'hi', label: 'High-resolution run' }],
@@ -7141,7 +7163,7 @@ const MODULES = [
     view: 'std',
     viewHelp(v) { return v === 'hi' ? 'High-resolution tier: a 1200 \u00d7 1200 grid, 4,000 launch rays per profile and 2,000 averaging bins (about 12 times more field points than the standard run), so the caustic beams and corner cells are sharper. It is pre-rendered by the same script with M16_TIER=hires, because that size is slow in a browser.' : 'Standard tier: a 350 \u00d7 350 grid with 1,200 launch rays per profile. This is the setting of the script as downloaded.'; },
     getTelemetry(f) { return 'Rendered from the real script \u2022 ' + (this.view === 'hi' ? 'high-resolution run (1200 \u00d7 1200 grid)' : 'standard run (350 \u00d7 350 grid)') + ' \u2022 wavenumber k = ' + (6 + 8 * f / 159).toFixed(1); },
-    panelTitle() { return 'Parabolic Wave Attractor: Benchmark Model (Maas & Lam, 1995, Fig. 15)'; },
+    panelTitle() { return 'Parabolic Wave Attractor Streamfunction \u03a8'; },
     render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, this.view === 'hi' ? 'm16_hi' : 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.15, snap: true }, { sx: 0.04, sy: 0.35, sw: 0.46, sh: 0.45 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
   },
   {
@@ -7152,21 +7174,21 @@ const MODULES = [
     optionLabel: 'View',
     view: 'psi',
     panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9_y(x, z, t)', benchL: 'Forcing f(x) and benchmark streamfunction solution', benchR: 'Forcing f(x) and caustic reflection streamfunction solution' })[this.view]; },
-    getTelemetry: (f) => 'Rendered from the real script \u2022 frame ' + (Math.round(f * 39 / 159) + 1) + ' / 40',
+    getTelemetry(f) { const i = Math.round(f * 39 / 159), pr = i / 39, fr = Math.round(pr * 239); if (this.view === 'benchL' || this.view === 'benchR') return 'Rendered from the real script \u2022 frame ' + (i + 1) + ' / 40 \u2022 k, t, T and \u03c6 shown above the plot'; return 'Rendered from the real script \u2022 wavenumber k = ' + (6 + 6 * pr).toFixed(2) + ' \u2022 time t = ' + (fr * 0.12).toFixed(2) + ' s \u2022 frame ' + (i + 1) + ' / 40'; },
     render(ctx, w, h, f) {
       if (this.view === 'benchL' || this.view === 'benchR') {
         const L = this.view === 'benchL';
         drawFrameCrops(ctx, w, h, 'm23_bench', 40, f * 39 / 159, [{ sx: L ? 0.16 : 0.585, sy: 0.075, sw: 0.3, sh: 0.052, snap: true }, { sx: L ? 0.035 : 0.5, sy: 0.127, sw: 0.455, sh: 0.173, snap: true }, { sx: L ? 0.035 : 0.5, sy: 0.30, sw: 0.455, sh: 0.565 }, { sx: 0.3, sy: 0.885, sw: 0.4, sh: 0.115, snap: true }]);
         return;
       }
-      const q = { psi: [0.0, 0.085, 0.42, 0.425], ek: [0.585, 0.085, 0.415, 0.425], p: [0.0, 0.575, 0.42, 0.42], w: [0.585, 0.575, 0.415, 0.42] }[this.view];
-      drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: 0.25, sy: 0.005, sw: 0.5, sh: 0.08, snap: true }, { sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
+      const q = { psi: [0.0, 0.106, 0.42, 0.405], ek: [0.585, 0.106, 0.415, 0.405], p: [0.0, 0.598, 0.42, 0.395], w: [0.585, 0.598, 0.415, 0.395] }[this.view];
+      drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
     }
   },
 ];
 
 function drawArchiveCard(ctx, w, h, name) {
-  ctx.fillStyle = '#0b1220'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
   ctx.textAlign = 'center';
   ctx.fillStyle = '#e2e8f0'; ctx.font = '600 ' + (w < 440 ? 14 : 17) + 'px "STIX Two Text", serif';
   ctx.fillText('Archived script: ' + name, w / 2, h * 0.42);
@@ -7219,7 +7241,26 @@ function frameImg(id, i) {
   load();
   return null;
 }
+const _FRAME_PRE = {};
+function framePreload(id, n) {            // fetch every frame of a clip in the background, five at a time
+  if (_FRAME_PRE[id]) return; _FRAME_PRE[id] = 1;
+  let k = 0, act = 0;
+  const pump = () => {
+    while (act < 5 && k < n) {
+      const i = k++, key = id + '/' + i;
+      if (!FRAME_CACHE[key]) frameImg(id, i);
+      const rec = FRAME_CACHE[key];
+      if (rec.ok || rec.failed) continue;
+      act++; let fin = false;
+      const done = () => { if (fin) return; fin = true; act--; pump(); };
+      rec.img.addEventListener('load', done);
+      rec.img.addEventListener('error', () => { if (rec.failed) done(); });
+    }
+  };
+  pump();
+}
 function drawFrameSeq(ctx, w, h, id, n, pos, bg) {
+  framePreload(id, n);
   ctx.fillStyle = bg || DK_BG; ctx.fillRect(0, 0, w, h);
   const i0 = Math.max(0, Math.min(n - 1, Math.floor(pos)));
   const i1 = Math.min(n - 1, i0 + 1);
@@ -7242,6 +7283,7 @@ function drawFrameSeq(ctx, w, h, id, n, pos, bg) {
   else if (b && !a) ctx.drawImage(b, dx, dy, dw, dh);
 }
 function drawFrameCrops(ctx, w, h, id, n, pos, regions) {
+  framePreload(id, n);
   // regions: [{sx,sy,sw,sh}] fractions of the source frame, stacked vertically and centred; every region is cross-faded between frames
   ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
   const i0 = Math.max(0, Math.min(n - 1, Math.floor(pos))), i1 = Math.min(n - 1, i0 + 1);
@@ -7627,7 +7669,7 @@ function buildModuleCards() {
         </div>
       </div>
 
-      <div class="p-3 sm:p-4 bg-slate-950/60">
+      <div class="p-3 sm:p-4 bg-[#0f172a]">
         <div data-role="panel-title" class="mb-2 text-center text-xs sm:text-sm font-semibold text-slate-200 min-h-[1.25rem]">${escapeHtml(mod.panelTitle ? mod.panelTitle() : '')}</div>
         <div data-role="canvas-box" title="Tap to view full screen" class="relative w-full ${mod.aspectClass || 'aspect-[16/10]'} overflow-hidden bg-[#0f172a] cursor-zoom-in">
           <canvas class="w-full h-full block"></canvas>
@@ -7653,7 +7695,7 @@ function buildModuleCards() {
 
         ${(mod.options && mod.options.length) ? `<div data-role="options-bar" class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-mono text-slate-400 shrink-0">${escapeHtml(mod.optionLabel || 'View')}:</span>${mod.options.map((o) => `<button type="button" data-option="${escapeHtml(o.id)}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors">${escapeHtml(o.label)}</button>`).join('')}</div>` : ''}
 
-        ${(mod.controls && mod.controls.length) ? `<div data-role="controls-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2">${mod.controls.map((c) => `<label class="block text-[11px] font-mono text-slate-300"><span class="flex justify-between"><span>${escapeHtml(c.label)}</span><output data-ctl-out="${escapeHtml(c.id)}" class="text-sky-300"></output></span><input type="range" data-ctl="${escapeHtml(c.id)}" min="${c.min}" max="${c.max}" step="${c.step}" value="${mod.params[c.id]}" class="w-full accent-sky-400 cursor-pointer" /></label>`).join('')}</div>` : ''}
+        ${(mod.controls && mod.controls.length) ? `<div data-role="controls-bar" class="grid grid-cols-1 sm:grid-cols-3 gap-x-4 gap-y-2">${mod.controls.map((c) => `<label class="block text-[11px] font-mono text-slate-300"><span class="flex justify-between"><span>${escapeHtml(c.label)}</span><output data-ctl-out="${escapeHtml(c.id)}" class="text-sky-300"></output></span><input type="range" data-ctl="${escapeHtml(c.id)}" min="${c.min}" max="${c.max}" step="${c.step}" value="${mod.params[c.id]}" class="w-full accent-sky-400 cursor-pointer" /></label>`).join('')}${mod.defaults ? `<button type="button" data-role="ctl-reset" class="self-end justify-self-start px-3 py-1.5 rounded-xl text-[11px] font-mono font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-sky-400/30">Reset to defaults</button>` : ''}</div>` : ''}
 
         ${mod.options2For ? `<div data-role="options2-bar" class="flex flex-wrap items-center gap-2"><span class="text-[11px] font-mono text-slate-400 shrink-0">${escapeHtml(mod.optionLabel2 || 'Colour scheme')}:</span><select data-option2 class="bg-slate-800 text-slate-200 text-xs font-semibold border border-slate-700 rounded-xl px-2.5 py-1.5"></select></div>` : ''}
         ${mod.viewHelp ? `<p data-role="view-help" class="text-[11px] leading-relaxed text-slate-400"></p>` : ''}
@@ -7744,6 +7786,13 @@ function buildModuleCards() {
       const show = () => { if (out) out.textContent = c.fmt ? c.fmt(mod.params[id]) : String(mod.params[id]); };
       show();
       inp.addEventListener('input', () => { mod.params[id] = parseFloat(inp.value); if (typeof mod.onParams === 'function') mod.onParams(); show(); renderSingleSimulation(st, true); });
+    });
+    const resetBtn = card.querySelector('[data-role="ctl-reset"]');
+    if (resetBtn) resetBtn.addEventListener('click', () => {
+      Object.assign(mod.params, mod.defaults);
+      card.querySelectorAll('[data-ctl]').forEach((inp) => { const id = inp.getAttribute('data-ctl'), c = mod.controls.find((q) => q.id === id), out = card.querySelector(`[data-ctl-out="${id}"]`); inp.value = mod.params[id]; if (out) out.textContent = c.fmt ? c.fmt(mod.params[id]) : String(mod.params[id]); });
+      if (typeof mod.onParams === 'function') mod.onParams();
+      renderSingleSimulation(st, true);
     });
     applyViewUI(); fillOpt2();
     if (optBtns.length) paintOptions();
@@ -8143,6 +8192,26 @@ if (typeof ResizeObserver !== 'undefined') {
 window.addEventListener('orientationchange', () => setTimeout(() => { if (fullscreenIndex >= 0) renderFullscreenSimulation(true); }, 250));
 
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => simStates.forEach((st) => { if (st.ctx) renderSingleSimulation(st, true); }));
+/* Touch guard: a vertical swipe that starts on a slider scrolls the page and never moves the slider or the timeline */
+(() => {
+  let g = null;
+  document.addEventListener('touchstart', (e) => {
+    const t = e.target, tp = e.touches && e.touches[0];
+    g = (t && t.matches && t.matches('input[type=range]') && tp) ? { el: t, x: tp.clientX, y: tp.clientY, v: t.value, dir: null } : null;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!g || g.dir || !e.touches[0]) return;
+    const dx = Math.abs(e.touches[0].clientX - g.x), dy = Math.abs(e.touches[0].clientY - g.y);
+    if (Math.max(dx, dy) < 6) return;
+    g.dir = dx > dy * 1.2 ? 'h' : 'v';
+    if (g.dir === 'v' && g.el.value !== g.v) { g.restoring = true; g.el.value = g.v; g.el.dispatchEvent(new Event('input', { bubbles: true })); g.restoring = false; }
+  }, { passive: true, capture: true });
+  const swallow = (e) => { if (g && g.dir === 'v' && !g.restoring && e.target === g.el) { e.stopImmediatePropagation(); e.stopPropagation(); } };
+  document.addEventListener('input', swallow, true); document.addEventListener('change', swallow, true);
+  const end = () => { setTimeout(() => { g = null; }, 0); };
+  document.addEventListener('touchend', end, { passive: true, capture: true }); document.addEventListener('touchcancel', end, { passive: true, capture: true });
+})();
+
 window.__lab = { MODULES, simStates, renderSingleSimulation, openFullscreen, closeFullscreen };
 refreshAllAvatars();
 buildModuleCards();
