@@ -6079,9 +6079,9 @@ const MODULES = [
               let lastY = -1e9;
               for (let q = 0; q < hs.length; q += step) {
                 const yy = mapTopY(hs[q]);
-                if (Math.abs(yy - lastY) < 7) continue;
+                if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, [[Math.max(padL, activePx - 12), yy], [activePx, yy]], '#ef4444', 12, 0.4);
+                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.12), '#ef4444', 44, 0.6);
               }
             }
 
@@ -6279,9 +6279,9 @@ const MODULES = [
               let lastY = -1e9;
               for (let q = 0; q < hs.length; q += step) {
                 const yy = mapTopY(hs[q]);
-                if (Math.abs(yy - lastY) < 7) continue;
+                if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, [[Math.max(padL, activePx - 12), yy], [activePx, yy]], '#ef4444', 12, 0.4);
+                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.12), '#ef4444', 44, 0.6);
               }
             }
 
@@ -6500,7 +6500,7 @@ const MODULES = [
             ctx.strokeStyle = '#000'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(1), qz(0)); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(-1), qz(-tau)); ctx.lineTo(qx(p.d), qz(-tau)); ctx.lineTo(qx(1), qz(0)); ctx.stroke();
             laserPointer(ctx, part.slice(-8).map((q) => [qx(q[0]), qz(q[1])]), '#ef4444', 70);
             ctx.restore();
-            ctx.fillStyle = '#facc15'; ctx.fillRect(qx(p.x0) - 6, qz(0) - 6, 12, 12); ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(qx(p.x0) - 6, qz(0) - 6, 12, 12);
+            ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.strokeRect(qx(p.x0) - 4, qz(0) - 4, 8, 8);
             ctx.fillStyle = DK_TXT; ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.font = fontS; ctx.textAlign = 'center';
             [-1, -0.5, 0, 0.5, 1].forEach((x) => { ctx.beginPath(); ctx.moveTo(qx(x), y2 + h2); ctx.lineTo(qx(x), y2 + h2 + 4); ctx.stroke(); ctx.fillText(x.toFixed(1), qx(x), y2 + h2 + 15); });
             ctx.textAlign = 'right'; [0, -tau / 2, -tau].forEach((z) => { ctx.beginPath(); ctx.moveTo(x0 - 4, qz(z)); ctx.lineTo(x0, qz(z)); ctx.stroke(); ctx.fillText(z.toFixed(2), x0 - 7, qz(z) + 3); });
@@ -6676,12 +6676,13 @@ const MODULES = [
         xs.length = j; ys.length = j; sim.n = j; sim.f++;
       }
       // render: dark panel with cosmic fog, additive haze, bloom, a glowing ring and labelled axes
-      ctx.fillStyle = '#020205';
+      ctx.fillStyle = DK_BG;
       ctx.fillRect(0, 0, w, h);
       const isNarrow = w < 440;
       const padL = isNarrow ? 44 : 54, padT = 8, padB = isNarrow ? 40 : 44;
       const side = Math.min(w - padL - 10, h - padT - padB);
       const cx = padL + (w - padL - 10) / 2, cy = padT + side / 2;
+      ctx.fillStyle = '#020205'; ctx.fillRect(cx - side / 2, cy - side / 2, side, side);      // dark sky only inside the plot square
       const left = cx - side / 2, top = cy - side / 2;
       const sc = side / (2 * ZL);
       ctx.save();
@@ -7149,40 +7150,63 @@ const MODULES = [
   },
   {
     id: 'm15', num: '15', fileName: 'lyapunov_figure11_reveal.py', badge: "Module 15 \u2022 Lyapunov Exponents", title: "Lyapunov Exponents \u03bb\u208a across Three Nested Parameter Windows", subtitle: "Three-tier progressive reveal of the Lyapunov exponent against virtual basin depth \u03c4: macro band landscape, first structural window and micro-scale sub-branch. (Frames rendered from the real script.)",
-    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/11]', totalFrames: 180, fps: 24, kind: 'frames', frameCount: 101,
+    aspectClass: 'aspect-[4/4.6] sm:aspect-[16/11]', totalFrames: 420, fps: 24, usesData: true,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    getTelemetry: (f) => 'Rendered from the real script • reveal ' + Math.round(f / 179 * 100) + '%  (b starts when a reaches the window, c when b does)',
-    render(ctx, w, h, f) { drawFrameSeq(ctx, w, h, 'm15', 101, Math.round(f * 100 / 179)); }
+    getTelemetry: (f) => 'Reveal ' + Math.round(f / 419 * 100) + '%  (panel 2 starts when panel 1 reaches its window, panel 3 when panel 2 does)',
+    render(ctx, w, h, f) {
+      const D = dataGet('m15');
+      if (!D) { dataWait(ctx, w, h, 'm15'); return; }
+      const fs = scFs(w) * 1.05, fr = Math.round(f / 419 * (D.total - 1));
+      ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = SC_TXT; ctx.font = `600 ${fs * 1.25}px ${SC_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText('Lyapunov exponent \u03bb\u208a against virtual basin depth \u03c4: full range and two nested zooms', w / 2, fs * 0.5);
+      const padL = fs * 6, padR = fs * 3.2, topY = fs * 2.6, gapY = fs * 3.8, pw = w - padL - padR, ph = (h - topY - gapY * 2 - fs * 3.9) / 3;
+      const defs = [[D.a, 0, 3, [-1.2, -0.9, -0.6, -0.3, 0]], [D.b, D.trigB, 3, [-0.6, -0.4, -0.2, 0]], [D.c, D.trigC, 5, [-0.25, -0.2, -0.15, -0.1, -0.05, 0]]];
+      defs.forEach(([P, t0, dec, yts], k) => {
+        const r = { x: padL, y: topY + k * (ph + gapY), w: pw, h: ph }, xl = P.xl, yl = P.yl;
+        const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w, my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(r.x, r.y, r.w, r.h);
+        const xt = []; for (let q = 0; q < 5; q++) { const v = xl[0] + (xl[1] - xl[0]) * q / 4; xt.push([v, v.toFixed(dec)]); }
+        const loc = fr - t0; let idx = -1;
+        if (loc >= 0) idx = loc < D.cross ? Math.floor(D.prog[loc] * 999) : 999;
+        if (idx >= 1) {
+          ctx.save(); ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip(); ctx.strokeStyle = '#111827'; ctx.lineWidth = 1.8; ctx.lineJoin = 'round'; ctx.beginPath();
+          for (let i = 0; i <= idx; i++) { if (i) ctx.lineTo(mx(P.t[i]), my(P.y[i])); else ctx.moveTo(mx(P.t[i]), my(P.y[i])); }
+          ctx.stroke(); ctx.restore();
+          const pts = []; for (let i = Math.max(0, idx - 45); i <= idx; i++) pts.push([mx(P.t[i]), my(P.y[i])]);
+          ctx.save(); ctx.beginPath(); ctx.rect(r.x - 6, r.y - 6, r.w + 12, r.h + 12); ctx.clip(); laserPointer(ctx, pts, '#ef4444', 46); ctx.restore();
+        }
+        scFrame(ctx, r, xl, yl, xt, yts.map((v) => [v, v.toFixed(v === 0 ? 1 : 2)]), 'Virtual basin depth (\u03c4)', 'Exponent (\u03bb\u208a)', fs);
+      });
+    }
   },
   {
     id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function", title: "Parabolic Attractor Streamfunction \u03a8", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
-    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
+    aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]', totalFrames: 160, fps: 24, usesData: true,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    options: [{ id: 'std', label: 'Standard run' }, { id: 'hi', label: 'High-resolution run' }],
-    optionLabel: 'Run',
-    view: 'std',
-    viewHelp(v) { return v === 'hi' ? 'High-resolution tier: a 1200 \u00d7 1200 grid, 4,000 launch rays per profile and 2,000 averaging bins (about 12 times more field points than the standard run), so the caustic beams and corner cells are sharper. It is pre-rendered by the same script with M16_TIER=hires, because that size is slow in a browser.' : 'Standard tier: a 350 \u00d7 350 grid with 1,200 launch rays per profile. This is the setting of the script as downloaded.'; },
-    getTelemetry(f) { return 'Rendered from the real script \u2022 ' + (this.view === 'hi' ? 'high-resolution run (1200 \u00d7 1200 grid)' : 'standard run (350 \u00d7 350 grid)') + ' \u2022 wavenumber k = ' + (6 + 8 * f / 159).toFixed(1); },
+    viewHelp() { return 'Standard tier: a 350 \u00d7 350 grid with 1,200 launch rays per profile, the setting of the script as downloaded. A 1200 \u00d7 1200 tier is available by running the script with M16_TIER=hires.'; },
+    getTelemetry(f) { const D = dataGet('m16'); const t = D ? mathUni(D.ft[Math.round(f / 159 * (D.fr.length - 1))][0].split('\n')[1]).replace(/\s*\|\s*/g, ' \u2022 ') : ''; return 'Standard run \u2022 ' + t; },
     panelTitle() { return 'Parabolic Wave Attractor Streamfunction \u03a8'; },
-    render(ctx, w, h, f) { drawFrameCrops(ctx, w, h, this.view === 'hi' ? 'm16_hi' : 'm16', 40, f * 39 / 159, [{ sx: 0.04, sy: 0.2, sw: 0.46, sh: 0.15, snap: true }, { sx: 0.04, sy: 0.35, sw: 0.46, sh: 0.45 }, { sx: 0.28, sy: 0.82, sw: 0.44, sh: 0.15 }]); }
+    render(ctx, w, h, f) { sceneStack(ctx, w, h, 'm16', f, 160, { strip: 2, field: 0, cbar: 4, eq: false, stripFrac: 0.3 }); }
   },
   {
     id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Caustic Streamfunction Suite and Benchmark Comparison", subtitle: "Choose one view at a time: the four caustic fields (stream function, kinetic energy density, pressure, vorticity) in the half-trapezoid, or the forcing f(x) with the benchmark and caustic streamfunction solutions over a varying wavenumber (Figures 3 and 4).",
-    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/11]', totalFrames: 160, fps: 24, kind: 'frames', frameCount: 40,
+    aspectClass: 'aspect-[4/3.6] sm:aspect-[16/11]', totalFrames: 160, fps: 24, usesData: true,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
     options: [{ id: 'psi', label: 'Stream function' }, { id: 'ek', label: 'Kinetic energy' }, { id: 'p', label: 'Spatial pressure' }, { id: 'w', label: 'Vorticity' }, { id: 'benchL', label: 'f(x) + benchmark' }, { id: 'benchR', label: 'f(x) + caustic reflection' }],
     optionLabel: 'View',
     view: 'psi',
     panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9_y(x, z, t)', benchL: 'Forcing f(x) and benchmark streamfunction solution', benchR: 'Forcing f(x) and caustic reflection streamfunction solution' })[this.view]; },
-    getTelemetry(f) { const i = Math.round(f * 39 / 159), pr = i / 39, fr = Math.round(pr * 239); if (this.view === 'benchL' || this.view === 'benchR') return 'Rendered from the real script \u2022 frame ' + (i + 1) + ' / 40 \u2022 k, t, T and \u03c6 shown above the plot'; return 'Rendered from the real script \u2022 wavenumber k = ' + (6 + 6 * pr).toFixed(2) + ' \u2022 time t = ' + (fr * 0.12).toFixed(2) + ' s \u2022 frame ' + (i + 1) + ' / 40'; },
+    getTelemetry(f) {
+      const bench = this.view === 'benchL' || this.view === 'benchR', D = dataGet(bench ? 'm23_bench' : 'm23'); if (!D) return 'Loading plot data\u2026';
+      const fi = Math.round(f / 159 * (D.fr.length - 1));
+      if (bench) { const e = D.fr[fi][this.view === 'benchL' ? 0 : 1]; return mathUni((e.t || '').split('\n')[1] || '').replace(/,\s*/g, ' \u2022 '); }
+      return mathUni(D.ft[fi][0].split('\n')[1]).replace(/\s*\|\s*/g, ' \u2022 ');
+    },
     render(ctx, w, h, f) {
-      if (this.view === 'benchL' || this.view === 'benchR') {
-        const L = this.view === 'benchL';
-        drawFrameCrops(ctx, w, h, 'm23_bench', 40, f * 39 / 159, [{ sx: L ? 0.16 : 0.585, sy: 0.075, sw: 0.3, sh: 0.052, snap: true }, { sx: L ? 0.035 : 0.5, sy: 0.127, sw: 0.455, sh: 0.173, snap: true }, { sx: L ? 0.035 : 0.5, sy: 0.30, sw: 0.455, sh: 0.565 }, { sx: 0.3, sy: 0.885, sw: 0.4, sh: 0.115, snap: true }]);
-        return;
-      }
-      const q = { psi: [0.0, 0.106, 0.42, 0.405], ek: [0.585, 0.106, 0.415, 0.405], p: [0.0, 0.598, 0.42, 0.395], w: [0.585, 0.598, 0.415, 0.395] }[this.view];
-      drawFrameCrops(ctx, w, h, 'm23', 40, f * 39 / 159, [{ sx: q[0], sy: q[1], sw: q[2], sh: q[3] }]);
+      const k = { psi: 0, ek: 1, p: 2, w: 3 }[this.view];
+      if (k != null) sceneStack(ctx, w, h, 'm23', f, 160, { field: k, cbar: k + 4, eq: true });
+      else { const L = this.view === 'benchL'; sceneStack(ctx, w, h, 'm23_bench', f, 160, { strip: L ? 0 : 1, field: L ? 2 : 3, cbar: 4, eq: true, stripFrac: 0.3 }); }
     }
   },
 ];
@@ -7240,6 +7264,163 @@ function frameImg(id, i) {
   img.onerror = () => { rec.tried++; if (rec.tried < bases.length) load(); else rec.failed = true; };
   load();
   return null;
+}
+/* ===== Code-driven plots: scene data exported from the real scripts, drawn crisply on the canvas ===== */
+const DATA_CACHE = {};
+const DATA_BASES = ['assets/data/', '../assets/data/', '/fluid-research/assets/data/', 'https://waqasrasul.github.io/fluid-research/assets/data/'];
+function dataRedraw() {
+  if (dataRedraw._p) return; dataRedraw._p = true;
+  requestAnimationFrame(() => { dataRedraw._p = false; if (typeof simStates !== 'undefined') simStates.forEach((st) => { if (st.ctx && st.mod.usesData) renderSingleSimulation(st, true); }); });
+}
+function dataGet(id) {
+  let rec = DATA_CACHE[id];
+  if (rec) return rec.data || null;
+  rec = DATA_CACHE[id] = { data: null, tried: 0, cv: {}, pend: {} };
+  const go = () => {
+    fetch(DATA_BASES[rec.tried] + id + '.json').then((r) => { if (!r.ok) throw new Error('http'); return r.json(); })
+      .then((d) => { rec.data = d; dataRedraw(); if (d.fr) scenePreload(rec); })
+      .catch(() => { rec.tried++; if (rec.tried < DATA_BASES.length) go(); else rec.failed = true; });
+  };
+  go();
+  return null;
+}
+async function inflateB64(b64) {
+  const bin = atob(b64), u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  const ab = await new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+  return new Uint8Array(ab);
+}
+const _cmLuts = {};
+function cmLut(stops) {
+  const key = stops.join('');
+  if (_cmLuts[key]) return _cmLuts[key];
+  const st = stops.map((h) => { const n = parseInt(h.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; });
+  const L = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 255; i++) { const u = i / 254 * (st.length - 1), k = Math.min(st.length - 2, Math.floor(u)), f = u - k; for (let c = 0; c < 3; c++) L[i * 3 + c] = st[k][c] + (st[k + 1][c] - st[k][c]) * f; }
+  return (_cmLuts[key] = L);
+}
+function sceneField(rec, fi, ai) {
+  const key = fi + '_' + ai;
+  if (rec.cv[key]) return rec.cv[key];
+  if (rec.pend[key] || typeof DecompressionStream === 'undefined') return null;
+  const e = rec.data.fr[fi][ai], st = rec.data.ax[ai].field;
+  if (!e || !e.f) return null;
+  rec.pend[key] = 1;
+  inflateB64(e.f).then((q) => {
+    const c = document.createElement('canvas'); c.width = st.w; c.height = st.h;
+    const x = c.getContext('2d'), im = x.createImageData(st.w, st.h), L = cmLut(st.cm);
+    for (let i = 0; i < q.length; i++) { const v = q[i], o = i * 4; if (v === 255) { im.data[o + 3] = 0; continue; } im.data[o] = L[v * 3]; im.data[o + 1] = L[v * 3 + 1]; im.data[o + 2] = L[v * 3 + 2]; im.data[o + 3] = 255; }
+    x.putImageData(im, 0, 0); rec.cv[key] = c; delete rec.pend[key]; dataRedraw();
+  }).catch(() => { rec.pend[key] = 2; });
+  return null;
+}
+function scenePreload(rec) {
+  const n = rec.data.fr.length, axs = rec.data.ax.map((a, i) => (a.field ? i : -1)).filter((i) => i >= 0);
+  let k = 0;
+  const step = () => { if (k >= n) return; const fi = k++; axs.forEach((ai) => sceneField(rec, fi, ai)); setTimeout(step, 40); };
+  step();
+}
+const _GREEK = { '\\psi': 'ψ', '\\Psi': 'Ψ', '\\phi': 'φ', '\\tau': 'τ', '\\lambda': 'λ', '\\omega': 'ω', '\\pm': '±', '\\times': '×' };
+function mathUni(s) {
+  if (!s) return '';
+  return s.replace(/\$/g, '').replace(/\\[A-Za-z]+/g, (m) => _GREEK[m] || m.slice(1)).replace(/_\{?\+\}?/g, '₊').replace(/_\{?y\}?/g, 'ᵧ').replace(/_\{?k\}?/g, 'ₖ').replace(/_\{?([0-9])\}?/g, (m, d) => '₀₁₂₃₄₅₆₇₈₉'[+d]).replace(/(^|[\s(\[,])-(?=[0-9.])/g, '$1−').replace(/rad\b/, ' rad').replace(/[{}]/g, '');
+}
+const SC_TXT = '#f1f5f9', SC_TICK = '#e2e8f0', SC_LINE = '#cbd5e1', SC_FONT = '"STIX Two Text", "Times New Roman", serif';
+function scFs(w) { return Math.max(12, Math.min(16.5, w / 52)); }
+function scFrame(ctx, r, xl, yl, xt, yt, xlabel, ylabel, fs, o) {
+  o = o || {};
+  const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w, my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
+  ctx.save();
+  ctx.strokeStyle = SC_LINE; ctx.lineWidth = 1.4; ctx.strokeRect(r.x, r.y, r.w, r.h);
+  ctx.fillStyle = SC_TICK; ctx.font = `500 ${fs}px ${SC_FONT}`;
+  if (xt) { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; xt.forEach(([v, t]) => { const x = mx(v); ctx.beginPath(); ctx.moveTo(x, r.y + r.h); ctx.lineTo(x, r.y + r.h + fs * 0.4); ctx.stroke(); ctx.fillText(mathUni(t), x, r.y + r.h + fs * 0.55); }); }
+  if (yt) { ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; yt.forEach(([v, t]) => { const y = my(v); ctx.beginPath(); ctx.moveTo(r.x, y); ctx.lineTo(r.x - fs * 0.4, y); ctx.stroke(); ctx.fillText(mathUni(t), r.x - fs * 0.6, y); }); }
+  ctx.fillStyle = SC_TXT; ctx.font = `italic 600 ${fs * 1.2}px ${SC_FONT}`;
+  if (xlabel) { ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillText(mathUni(xlabel), r.x + r.w / 2, r.y + r.h + fs * 2.1); }
+  if (ylabel) { ctx.save(); ctx.translate(r.x - (o.yoff || fs * 3.9), r.y + r.h / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(mathUni(ylabel), 0, 0); ctx.restore(); }
+  ctx.restore();
+}
+function scDash(ls, sc) { return ls === '--' ? [6 * sc, 4 * sc] : ls === ':' ? [1.5 * sc, 3 * sc] : []; }
+function scAxes(ctx, rec, fi, fj, mix, ai, r, sc) {
+  const D = rec.data, S = D.ax[ai], E = D.fr[fi][ai], xl = E.xl, yl = E.yl;
+  const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w, my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
+  const st = (k) => { for (let q = fi; q >= 0; q--) { const e = D.fr[q][ai]; if (e[k]) return e[k]; } return []; };
+  ctx.save(); ctx.fillStyle = '#ffffff'; ctx.fillRect(r.x, r.y, r.w, r.h);
+  ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+  if (S.field) {
+    const ext = S.field.ext, x0 = mx(ext[0]), x1 = mx(ext[1]), y0 = my(ext[3]), y1 = my(ext[2]);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    const a = sceneField(rec, fi, ai); if (a) ctx.drawImage(a, x0, y0, x1 - x0, y1 - y0);
+    if (fj !== fi && mix > 0.02) { const b = sceneField(rec, fj, ai); if (b && a) { ctx.globalAlpha = mix; ctx.drawImage(b, x0, y0, x1 - x0, y1 - y0); ctx.globalAlpha = 1; } }
+  }
+  st('fills').forEach((p) => {
+    if (p.x) { ctx.globalAlpha = p.a; ctx.fillStyle = p.c; ctx.beginPath(); p.x.forEach((x, i) => { if (i) ctx.lineTo(mx(x), my(p.y[i])); else ctx.moveTo(mx(x), my(p.y[i])); }); ctx.fill(); ctx.globalAlpha = 1; }
+    else if (p.pts) { ctx.fillStyle = p.c; p.pts[0].forEach((x, i) => { ctx.beginPath(); ctx.arc(mx(x), my(p.pts[1][i]), Math.max(3.5, Math.sqrt(p.s) * 0.55 * sc), 0, 6.2832); ctx.fill(); }); }
+  });
+  st('lines').forEach((l) => {
+    ctx.strokeStyle = l.c; ctx.globalAlpha = l.a; ctx.lineWidth = Math.max(1.2, l.lw * sc); ctx.setLineDash(scDash(l.ls, sc)); ctx.lineJoin = 'round';
+    ctx.beginPath(); l.x.forEach((x, i) => { if (i) ctx.lineTo(mx(x), my(l.y[i])); else ctx.moveTo(mx(x), my(l.y[i])); }); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  });
+  ctx.fillStyle = '#111827'; ctx.font = `italic 600 ${13 * sc}px ${SC_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  st('texts').forEach((t) => ctx.fillText(mathUni(t.s), mx(t.x), my(t.y)));
+  ctx.restore();
+}
+function scCbar(ctx, rec, ai, fi, r, fs) {
+  const S = rec.data.ax[ai], E = rec.data.fr[fi][ai], L = cmLut(S.cbar.cm), cl = S.cbar.clim, tf = S.cbar.tf;
+  const wpx = Math.max(2, Math.round(r.w)), tc = document.createElement('canvas'); tc.width = wpx; tc.height = 1;
+  const tx = tc.getContext('2d'), im = tx.createImageData(wpx, 1);
+  for (let i = 0; i < wpx; i++) { const v = Math.round(i / (wpx - 1) * 254); im.data[i * 4] = L[v * 3]; im.data[i * 4 + 1] = L[v * 3 + 1]; im.data[i * 4 + 2] = L[v * 3 + 2]; im.data[i * 4 + 3] = 255; }
+  tx.putImageData(im, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(tc, r.x, r.y, r.w, r.h);
+  ctx.save(); ctx.strokeStyle = SC_LINE; ctx.lineWidth = 1.4; ctx.fillStyle = SC_TICK; ctx.font = `500 ${fs}px ${SC_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  E.xt.forEach(([v, t], k) => { const u = tf ? tf[k] : (v - cl[0]) / (cl[1] - cl[0]), x = r.x + u * r.w; if (u < -0.001 || u > 1.001) return; ctx.beginPath(); ctx.moveTo(x, r.y + r.h); ctx.lineTo(x, r.y + r.h + fs * 0.4); ctx.stroke(); ctx.fillText(mathUni(t), x, r.y + r.h + fs * 0.55); });
+  ctx.fillStyle = SC_TXT; ctx.font = `italic 600 ${fs * 1.2}px ${SC_FONT}`;
+  ctx.fillText(mathUni(S.xlabel), r.x + r.w / 2, r.y + r.h + fs * 2.1);
+  ctx.restore();
+}
+function dataWait(ctx, w, h, id) {
+  const bad = DATA_CACHE[id] && DATA_CACHE[id].failed;
+  ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h); ctx.fillStyle = bad ? '#f59e0b' : '#94a3b8'; ctx.font = '13px Inter, sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText(bad ? 'Plot data not found (assets/data/' + id + '.json)' : 'Loading plot data…', w / 2, h / 2);
+}
+// stacked layout: optional f(x) strip, field, colourbar; all the same width, left/right aligned
+function sceneStack(ctx, w, h, id, f, total, o) {
+  if (!DATA_CACHE[id]) dataGet(id);
+  const rec = DATA_CACHE[id];
+  if (!rec.data) { dataWait(ctx, w, h, id); return null; }
+  const D = rec.data, n = D.fr.length, pos = Math.max(0, Math.min(1, f / (total - 1))) * (n - 1), fi = Math.floor(pos), fj = Math.min(n - 1, fi + 1), mix = pos - fi;
+  const fs = scFs(w), sc = fs / 11;
+  ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
+  const padL = fs * 5.6, padR = fs * 1.6, top = fs * 0.8, below = fs * 3.7, cbH = Math.max(10, fs * 0.9), cbBlock = fs * 1.2 + cbH + fs * 3.4, gap = fs * 1.2;
+  const hasStrip = o.strip != null;
+  let avH = h - top - below - (o.cbar != null ? cbBlock : fs * 0.4) - (hasStrip ? gap : 0), avW = w - padL - padR;
+  let stripH = hasStrip ? Math.max(44, avH * (o.stripFrac || 0.27)) : 0, fH = avH - stripH, fW = avW;
+  const E = D.fr[fi][o.field], S = D.ax[o.field];
+  if (o.eq) { const asp = Math.abs(E.xl[1] - E.xl[0]) / Math.abs(E.yl[1] - E.yl[0]); if (fW / fH > asp) fW = fH * asp; else fH = fW / asp; }
+  const X = padL + (avW - fW) / 2;
+  const totH = stripH + (hasStrip ? gap : 0) + fH + below + (o.cbar != null ? cbBlock : 0);
+  let y = Math.max(top, (h - totH) / 2);
+  if (hasStrip) {
+    const r = { x: X, y, w: fW, h: stripH }, SE = D.fr[fi][o.strip];
+    scAxes(ctx, rec, fi, fj, 0, o.strip, r, sc);
+    scFrame(ctx, r, SE.xl, SE.yl, null, SE.yt, '', D.ax[o.strip].ylabel, fs);
+    y += stripH + gap;
+  }
+  const r2 = { x: X, y, w: fW, h: fH };
+  scAxes(ctx, rec, fi, fj, mix, o.field, r2, sc);
+  scFrame(ctx, r2, E.xl, E.yl, E.xt, E.yt, S.xlabel, S.ylabel, fs);
+  if (o.cbar != null) scCbar(ctx, rec, o.cbar, fi, { x: X, y: y + fH + below + fs * 0.1, w: fW, h: cbH }, fs);
+  return { rec, fi, D };
+}
+
+// curved laser trail: follow the same branch back through earlier slices so the tail bends with the curve
+function curvedTrail(slices, taus, i, y0, mapX, mapY, n, maxJump) {
+  const pts = [[mapX(taus[i]), mapY(y0)]]; let y = y0;
+  for (let j = i - 1; j >= Math.max(0, i - n); j--) {
+    const hs = slices[j].hits; let best = null, bd = maxJump;
+    for (let k = 0; k < hs.length; k++) { const d = Math.abs(hs[k] - y); if (d < bd) { bd = d; best = hs[k]; } }
+    if (best === null) break; y = best; pts.unshift([mapX(taus[j]), mapY(y)]);
+  }
+  return pts;
 }
 const _FRAME_PRE = {};
 function framePreload(id, n) {            // fetch every frame of a clip in the background, five at a time
