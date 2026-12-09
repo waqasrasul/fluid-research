@@ -5096,7 +5096,7 @@ print(f"[SUCCESS] Hyper-dense haze & glowing ring simulation saved to {output_fi
         };
       }
 
-      // Module 02 Precompute (Maas 2005, Fig. 10)
+      // Module 02 precompute
       const M02_DATA = traceParabolicChannel(0.9, 0.23, 0.0, -1.0, -1.0, 260, 160);
 
       // Module 03 Precompute (Fig. 11 Bifurcation Scanner tau in [0.5, 1.0], 300 frames)
@@ -5896,7 +5896,7 @@ const MODULES = [
           id: 'm02',
           num: '02',
           fileName: 'wave_attractor_figure10_monochrome.py',
-          badge: 'Module 02 • Maas (2005)',
+          badge: 'Module 02 • Limit Cycle Explorer',
           title: 'Wave Attractor Limit Cycle in a Parabolic Channel',
           subtitle: 'Rays bounce off the basin walls and surface until they lock onto the limit cycle (τ = 0.9 by default). Drag the X₀ slider to move the wave source and the τ slider to change the basin depth; Reset restores X₀ = 0.23 and τ = 0.9 and watch the same limit cycle attract rays from different starting points. Choose the left characteristics, the right characteristics, or both.',
           aspectClass: 'aspect-[4/3.6] sm:aspect-[16/10]',
@@ -6192,7 +6192,7 @@ const MODULES = [
           id: 'm04',
           num: '04',
           fileName: 'wave_attractor_figure9_zoom.py',
-          badge: 'Module 04 • Maas (2005)',
+          badge: 'Module 04 • Arnold Tongue Zoom',
           title: 'High-Resolution Fractal Space Expansion Zoom',
           subtitle: 'Self-Similar Arnold Tongue Sub-Branches Across τ ∈ [2/3, √5 − 1.5] (800-Step Convergence)',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
