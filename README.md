@@ -14,7 +14,10 @@ Live site: https://waqasrasul.github.io/fluid-research/
 | Quantum computation | Shor's algorithm |
 | Speech and AI | live speech-to-text tool (runs in the browser) and the faster-whisper transcription script |
 
-How it works: a static page. Interactive modules compute in the browser. Heavy simulations were rendered once from the real scripts and stored as image frames in `assets/`, so visitors never need Python, a GPU or Colab. **The `assets/` folder must be deployed next to `index.html`.**
+###How it works: 
+A static page. Interactive modules compute in the browser. Heavy simulations were rendered once from the real scripts and stored as image frames in `assets/`, so visitors never need Python, a GPU or Colab. **The `assets/` folder must be deployed next to `index.html`.**
+
+AI & LLM assistance: Large language models assisted with drafting, testing, and documenting parts of the scientific Python solvers and interactive web components in this repository. All mathematical formulations, numerical simulations, and final verification were conducted and reviewed by the author.
 
 Run any script locally: `pip install numpy matplotlib` (plus `ffmpeg` for video scripts), then `python research-scripts/<file>.py`.
 
