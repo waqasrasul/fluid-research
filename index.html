@@ -8414,6 +8414,10 @@ window.applyChartTheme = applyChartTheme;
 refreshAllAvatars();
 buildModuleCards();
 setViewMode('swipe');
+// Optional deep link: ?module=m09 opens the corresponding research output directly.
+const requestedModuleId = new URLSearchParams(window.location.search).get('module');
+const requestedModuleIndex = MODULES.findIndex((mod) => mod.id === requestedModuleId);
+if (requestedModuleIndex >= 0) requestAnimationFrame(() => goToWidget(requestedModuleIndex));
 requestAnimationFrame(animationLoop);
 
 })();
