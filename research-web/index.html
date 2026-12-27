@@ -6961,7 +6961,7 @@ const MODULES = [
       }
       function showHelp(kind) {
         const e = detectEnv();
-        const LIVE = 'https://waqasrasul.github.io/fluid-research/';
+        const LIVE = 'https://research.aiseen.co.uk/';
         let msg;
         if (e.local || kind === 'insecure' || !e.secure) {
           msg = '<b>This page is opened from ' + (e.proto === 'content:' ? 'a file on your device' : e.proto === 'file:' ? 'a local file' : 'a non-secure address') + ', so the browser will not offer the microphone.</b> Browsers only allow it on https:// pages. Open the live site instead: <a href="' + LIVE + '" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline">' + LIVE + '</a>';
@@ -7270,7 +7270,7 @@ function frameImg(id, i) {
   if (rec) return rec.ok ? (id.indexOf('m10') === 0 ? saltRecolor(id, rec) : rec.img) : null;
   const img = new Image();
   rec = FRAME_CACHE[key] = { img, ok: false, tried: 0 };
-  const bases = ['assets/', '../assets/', '/fluid-research/assets/', 'https://waqasrasul.github.io/fluid-research/assets/'];
+  const bases = ['assets/', '../assets/', '/fluid-research/assets/', 'https://research.aiseen.co.uk/assets/'];
   const load = () => { img.src = bases[rec.tried] + id + '/f' + String(i).padStart(2, '0') + '.jpg'; };
   img.onload = () => {
     rec.ok = true;
@@ -7282,7 +7282,7 @@ function frameImg(id, i) {
 }
 /* ===== Code-driven plots: scene data exported from the real scripts, drawn crisply on the canvas ===== */
 const DATA_CACHE = {};
-const DATA_BASES = ['assets/data/', '../assets/data/', '/fluid-research/assets/data/', 'https://waqasrasul.github.io/fluid-research/assets/data/'];
+const DATA_BASES = ['assets/data/', '../assets/data/', '/fluid-research/assets/data/', 'https://research.aiseen.co.uk/assets/data/'];
 function dataRedraw() {
   if (dataRedraw._p) return; dataRedraw._p = true;
   requestAnimationFrame(() => { dataRedraw._p = false; if (typeof simStates !== 'undefined') simStates.forEach((st) => { if (st.ctx && st.mod.usesData) renderSingleSimulation(st, true); }); });
