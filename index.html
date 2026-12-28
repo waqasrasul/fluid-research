@@ -6079,27 +6079,29 @@ const MODULES = [
             // Progressive dark ink bifurcation points up to frame
             ctx.fillStyle = inkA(0.9);
             const dotR = isNarrow ? 1.8 : 2.2;
+            ctx.beginPath();
             for (let i = 0; i <= frame; i++) {
               const px = mapTopX(M03_TAU[i]);
               const hits = M03_SLICES[i].hits;
               for (let k = 0; k < hits.length; k++) {
                 const py = mapTopY(hits[k]);
-                ctx.fillRect(px - dotR * 0.5, py - dotR * 0.5, dotR, dotR);
+                ctx.moveTo(px + dotR * 0.55, py); ctx.arc(px, py, dotR * 0.55, 0, 6.2832);
               }
             }
 
+            ctx.fill();
             // Active vertical scan guide & #FF3B30 red laser dots at current tau
             const activePx = mapTopX(curTau);
             ctx.fillStyle = '#FF3B30';
             {
               // thin the markers so a dense slice reads as a clean dotted scan line, not a solid red block
-              const hs = curSlice.hits, step = Math.max(1, Math.ceil(hs.length / 14));
+              const hs = curSlice.hits, step = Math.max(1, Math.ceil(hs.length / 8));
               let lastY = -1e9;
               for (let q = 0; q < hs.length; q += step) {
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 40, 0.12), '#ef4444', 80, 0.7);
+                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.03), '#ef4444', 36, 0.65);
               }
             }
 
@@ -6280,26 +6282,28 @@ const MODULES = [
             // Dark academic ink (#333333) fractal branches
             ctx.fillStyle = inkA(0.9);
             const dotR = isNarrow ? 1.9 : 2.3;
+            ctx.beginPath();
             for (let i = 0; i <= frame; i++) {
               const px = mapTopX(M04_TAU[i]);
               const hits = M04_SLICES[i].hits;
               for (let k = 0; k < hits.length; k++) {
-                ctx.fillRect(px - dotR * 0.5, mapTopY(hits[k]) - dotR * 0.5, dotR, dotR);
+                ctx.moveTo(px + dotR * 0.55, mapTopY(hits[k])); ctx.arc(px, mapTopY(hits[k]), dotR * 0.55, 0, 6.2832);
               }
             }
 
+            ctx.fill();
             // Red laser sweep dots (#FF3B30)
             const activePx = mapTopX(curTau);
             ctx.fillStyle = '#FF3B30';
             {
               // thin the markers so a dense slice reads as a clean dotted scan line, not a solid red block
-              const hs = curSlice.hits, step = Math.max(1, Math.ceil(hs.length / 14));
+              const hs = curSlice.hits, step = Math.max(1, Math.ceil(hs.length / 8));
               let lastY = -1e9;
               for (let q = 0; q < hs.length; q += step) {
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 40, 0.12), '#ef4444', 80, 0.7);
+                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.03), '#ef4444', 36, 0.65);
               }
             }
 
@@ -6518,7 +6522,7 @@ const MODULES = [
             ctx.strokeStyle = INK; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(1), qz(0)); ctx.moveTo(qx(-1), qz(0)); ctx.lineTo(qx(-1), qz(-tau)); ctx.lineTo(qx(p.d), qz(-tau)); ctx.lineTo(qx(1), qz(0)); ctx.stroke();
             laserPointer(ctx, part.slice(-8).map((q) => [qx(q[0]), qz(q[1])]), '#ef4444', 70);
             ctx.restore();
-            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4.5; ctx.strokeRect(qx(p.x0) - 5, qz(0) - 5, 10, 10); ctx.strokeStyle = '#000'; ctx.lineWidth = 1.8; ctx.strokeRect(qx(p.x0) - 5, qz(0) - 5, 10, 10);
+            ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.strokeRect(qx(p.x0) - 4, qz(0) - 4, 8, 8);
             ctx.fillStyle = DK_TXT; ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.font = fontS; ctx.textAlign = 'center';
             [-1, -0.5, 0, 0.5, 1].forEach((x) => { ctx.beginPath(); ctx.moveTo(qx(x), y2 + h2); ctx.lineTo(qx(x), y2 + h2 + 4); ctx.stroke(); ctx.fillText(x.toFixed(1), qx(x), y2 + h2 + 15); });
             ctx.textAlign = 'right'; [0, -tau / 2, -tau].forEach((z) => { ctx.beginPath(); ctx.moveTo(x0 - 4, qz(z)); ctx.lineTo(x0, qz(z)); ctx.stroke(); ctx.fillText(z.toFixed(2), x0 - 7, qz(z) + 3); });
