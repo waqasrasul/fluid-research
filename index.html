@@ -5602,7 +5602,7 @@ function m3dRange(scn, t) {
 function m3dDraw1D(ctx, bx, by, bw, bh, xs, ys, color, small, Arange) {
   // centreline profile eta(x, 0): zero sits in the middle of a symmetric range, no grid lines, labelled axes
   ctx.save();
-  const A = Arange || 2.0, padL = small ? 34 : 44, padR = 8, padT = 4, padB = small ? 26 : 30;
+  const A = Math.max(Arange || 2.0, 1.2 * ys.reduce((m, v) => Math.max(m, Math.abs(v)), 0)), padL = small ? 34 : 44, padR = 8, padT = 4, padB = small ? 26 : 30;
   const x0 = bx + padL, x1 = bx + bw - padR, y0 = by + padT, y1 = by + bh - padB;
   const my = (v) => y0 + (y1 - y0) * (0.5 - Math.max(-A, Math.min(A, v)) / (2 * A));
   const mx = (v) => x0 + (x1 - x0) * (v + 40) / 80;
@@ -5784,12 +5784,12 @@ function qpAxes(ctx, box, xr, yr, o) {
   if (yt) yt.forEach((v, i) => {
     const lab = o.ytl ? o.ytl[i] : (Math.abs(v) >= 100 ? String(Math.round(v)) : (Math.abs(v) < 1 && v !== 0 ? v.toFixed(2) : String(Math.round(v * 10) / 10)));
     ctx.fillText(lab, x0 - 4, my(v) + 3);
-    ctx.strokeStyle = inkA(0.07); ctx.beginPath(); ctx.moveTo(x0, my(v)); ctx.lineTo(x1, my(v)); ctx.stroke();
+    ctx.strokeStyle = o.nogrid ? 'rgba(0,0,0,0)' : inkA(0.07); ctx.beginPath(); ctx.moveTo(x0, my(v)); ctx.lineTo(x1, my(v)); ctx.stroke();
   });
   if (o.ylog) {
     for (let e = Math.ceil(yr[0]); e <= Math.floor(yr[1]); e++) {
       ctx.fillText('1e' + e, x0 - 4, my(e) + 3);
-      ctx.strokeStyle = inkA(0.07); ctx.beginPath(); ctx.moveTo(x0, my(e)); ctx.lineTo(x1, my(e)); ctx.stroke();
+      ctx.strokeStyle = o.nogrid ? 'rgba(0,0,0,0)' : inkA(0.07); ctx.beginPath(); ctx.moveTo(x0, my(e)); ctx.lineTo(x1, my(e)); ctx.stroke();
     }
   }
   // x ticks
@@ -5884,6 +5884,8 @@ function laserPointer(ctx, pts, color, tailPx, sz) {
   sz = sz || 1;
   if (!pts.length) return;
   tailPx = tailPx || 46; color = color || '#ef4444';
+  let L = 0; for (let i = pts.length - 1; i > 0 && L < tailPx; i--) L += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
+  tailPx = Math.max(1, Math.min(tailPx, L));
   let acc = 0, k = pts.length - 1;
   const seg = [];
   for (; k > 0 && acc < tailPx; k--) { const a = pts[k], b = pts[k - 1], d = Math.hypot(a[0] - b[0], a[1] - b[1]); seg.push([a, b, d, acc]); acc += d; }
@@ -6075,8 +6077,8 @@ const MODULES = [
             ctx.restore();
 
             // Progressive dark ink bifurcation points up to frame
-            ctx.fillStyle = 'rgba(30, 41, 59, 0.76)';
-            const dotR = isNarrow ? 1.35 : 1.6;
+            ctx.fillStyle = inkA(0.9);
+            const dotR = isNarrow ? 1.8 : 2.2;
             for (let i = 0; i <= frame; i++) {
               const px = mapTopX(M03_TAU[i]);
               const hits = M03_SLICES[i].hits;
@@ -6097,7 +6099,7 @@ const MODULES = [
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.12), '#ef4444', 44, 0.6);
+                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 40, 0.12), '#ef4444', 80, 0.7);
               }
             }
 
@@ -6276,8 +6278,8 @@ const MODULES = [
             ctx.restore();
 
             // Dark academic ink (#333333) fractal branches
-            ctx.fillStyle = 'rgba(51, 51, 51, 0.76)';
-            const dotR = isNarrow ? 1.5 : 1.8;
+            ctx.fillStyle = inkA(0.9);
+            const dotR = isNarrow ? 1.9 : 2.3;
             for (let i = 0; i <= frame; i++) {
               const px = mapTopX(M04_TAU[i]);
               const hits = M04_SLICES[i].hits;
@@ -6297,7 +6299,7 @@ const MODULES = [
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.12), '#ef4444', 44, 0.6);
+                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 40, 0.12), '#ef4444', 80, 0.7);
               }
             }
 
@@ -7142,19 +7144,19 @@ const MODULES = [
       const pr = frame / 119;
       qpHeader(ctx, w, 'Shor period finding: N = 11, a = 2');
       const panels = qpLayout(w, h, 3);
-      let P = qpAxes(ctx, panels[0], [-2, 66], [-1, 12], { title: 'Quantum register periodicity', xl: 'x', yl: 'a^x mod N' });
+      let P = qpAxes(ctx, panels[0], [-2, 66], [-1, 12], { nogrid: true, title: 'Quantum register periodicity', xl: 'x', yl: 'a^x mod N' });
       const l1 = Math.floor(pr * 64);
       ctx.strokeStyle = inkA(0.35); ctx.lineWidth = 0.8; ctx.beginPath();
       for (let i = 0; i < l1; i++) { const px = P.mx(i), py = P.my(d.reg[i]); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
       ctx.stroke();
       for (let i = 0; i < l1; i++) { ctx.fillStyle = INK; ctx.fillRect(P.mx(i) - 1.5, P.my(d.reg[i]) - 1.5, 3, 3); }
       qpTail(ctx, P, (i) => i, d.reg, l1, 5);
-      P = qpAxes(ctx, panels[1], [1, 522], [-0.002, 0.08], { title: 'Absolute value of g(c)', xl: 'c', yl: '|g(c)|' });
+      P = qpAxes(ctx, panels[1], [1, 522], [-0.002, 0.08], { nogrid: true, title: 'Absolute value of g(c)', xl: 'c', yl: '|g(c)|' });
       const l2 = Math.floor(pr * 512);
       ctx.fillStyle = INK;
       for (let c = 0; c < l2; c++) ctx.fillRect(P.mx(c) - 0.7, P.my(Math.min(0.079, d.g[c])) - 0.7, 1.4, 1.4);
       P.__ymax = 0.079; qpTail(ctx, P, (i) => i, d.g, l2, 8);
-      P = qpAxes(ctx, panels[2], [0.4, 5.6], [Math.log10(2e-7), Math.log10(2)], { title: 'Continued fractions convergence', xl: 'step n', yl: 'Convergence error', xt: [1, 2, 3, 4, 5], ylog: true });
+      P = qpAxes(ctx, panels[2], [0.4, 5.6], [Math.log10(2e-7), Math.log10(2)], { nogrid: true, title: 'Continued fractions convergence', xl: 'step n', yl: 'Convergence error', xt: [1, 2, 3, 4, 5], ylog: true });
       const l3 = Math.min(5, Math.floor(pr * 5) + 1);
       ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath();
       for (let i = 0; i < l3; i++) { const px = P.mx(i + 1), py = P.my(Math.log10(d.err[i])); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
