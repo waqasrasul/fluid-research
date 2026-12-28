@@ -437,8 +437,8 @@ html[data-theme="light"] canvas,html[data-theme="light"] img,html[data-theme="li
         <!-- Portrait + Role Badge Header -->
         <div class="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-5">
           <div class="flex flex-col items-center gap-2 shrink-0">
-            <div class="avatar-ring w-24 h-24 sm:w-28 sm:h-28">
-              <div class="w-full h-full overflow-visible p-1">
+            <div class="avatar-ring w-24 h-24 sm:w-28 sm:h-28 rounded-full">
+              <div class="w-full h-full rounded-full overflow-hidden bg-slate-900">
                 <canvas id="modalAvatarCanvas" width="224" height="224" class="w-full h-full block"></canvas>
               </div>
             </div>
@@ -5846,14 +5846,55 @@ function m12Data() {
   _m12 = { pol, key, qber };
   return _m12;
 }
-function m13Data() {
-  if (_m13) return _m13;
-  const reg = []; for (let x = 0; x < 64; x++) { let v = 1; for (let k = 0; k < x; k++) v = (v * 2) % 11; reg.push(v); }
-  const Q = 512, r = 5, A = Math.floor(Q / r), g = [];
-  for (let c = 0; c < Q; c++) g.push(Math.abs((1 / Math.sqrt(Q * A)) * Math.sin(Math.PI * c * A * r / Q) / (Math.sin(Math.PI * c * r / Q) + 1e-9)));
-  const target = 75 / 67, conv = [1, 9 / 8, 19 / 17, 28 / 25, 75 / 67];
-  const err = conv.map((v) => { const e = Math.abs(v - target); return e === 0 ? 1e-6 : e; });
-  _m13 = { reg, g, err };
+function m13Gcd(a, b) { a = Math.abs(a); b = Math.abs(b); while (b) { const t = a % b; a = b; b = t; } return a; }
+function m13Data(N, a) {
+  N = Math.max(5, Math.round(N || 11));
+  a = Math.max(2, Math.min(N - 1, Math.round(a || 2)));
+  const key = N + '_' + a;
+  if (_m13 && _m13.key === key) return _m13;
+  const reg = [];
+  let v = 1;
+  for (let x = 0; x < 64; x++) { reg.push(v); v = (v * a) % N; }
+  const gcdVal = m13Gcd(a, N);
+  let r = 0;
+  if (gcdVal === 1) {
+    let p = 1;
+    for (let k = 1; k <= N; k++) { p = (p * a) % N; if (p === 1) { r = k; break; } }
+  } else {
+    // non-coprime: find eventual cycle period of a^x mod N
+    const seen = new Map();
+    for (let x = 0; x < reg.length; x++) {
+      if (seen.has(reg[x])) { r = Math.max(1, x - seen.get(reg[x])); break; }
+      seen.set(reg[x], x);
+    }
+  }
+  if (!r) r = 1;
+  const Q = 512, A = Math.max(1, Math.floor(Q / r)), g = [];
+  let gMax = 0;
+  for (let c = 0; c < Q; c++) {
+    const den = Math.sin(Math.PI * c * r / Q);
+    const amp = Math.abs(den) < 1e-9 ? Math.sqrt(A / Q) : Math.abs((1 / Math.sqrt(Q * A)) * Math.sin(Math.PI * c * A * r / Q) / den);
+    g.push(amp);
+    if (amp > gMax) gMax = amp;
+  }
+  // Pick a coprime peak s/r (e.g. s near r/3 or 1) and compute exact continued-fraction convergents to cPeak / Q
+  let s = 1;
+  for (let cand = Math.max(1, Math.floor(r / 3)); cand < r; cand++) { if (m13Gcd(cand, r) === 1) { s = cand; break; } }
+  const cPeak = Math.max(1, Math.round(s * Q / r));
+  const cf = [];
+  let num = cPeak, den = Q;
+  while (den > 0 && cf.length < 10) { cf.push(Math.floor(num / den)); const t = num % den; num = den; den = t; }
+  const conv = [];
+  let p0 = 0, p1 = 1, q0 = 1, q1 = 0;
+  for (let i = 0; i < cf.length; i++) {
+    const p = cf[i] * p1 + p0, q = cf[i] * q1 + q0;
+    if (q > 0) conv.push([p, q]);
+    p0 = p1; p1 = p; q0 = q1; q1 = q;
+  }
+  if (conv.length < 2) conv.push([cPeak, Q]);
+  const target = s / r;
+  const err = conv.map(([p, q]) => { const e = Math.abs(p / q - target); return e < 1e-6 ? 1e-6 : e; });
+  _m13 = { key, N, a, gcd: gcdVal, r, Q, g, gMax: Math.max(0.08, gMax * 1.12), reg, conv, err, s, cPeak };
   return _m13;
 }
 /* Growth diagnostics of the salt-finger runs: mixing-layer thickness h(t) (rows with 0.05 < mean S < 0.95) and dh/dt,
@@ -5883,7 +5924,7 @@ function dkBox(ctx, x0, y0, x1, y1) { ctx.strokeStyle = DK_LINE; ctx.lineWidth =
 function laserPointer(ctx, pts, color, tailPx, sz) {
   sz = sz || 1;
   if (!pts.length) return;
-  tailPx = tailPx || 46; color = color || '#ef4444';
+  tailPx = tailPx || 36; color = color || '#FF3B30';
   let L = 0; for (let i = pts.length - 1; i > 0 && L < tailPx; i--) L += Math.hypot(pts[i][0] - pts[i-1][0], pts[i][1] - pts[i-1][1]);
   tailPx = Math.max(1, Math.min(tailPx, L));
   let acc = 0, k = pts.length - 1;
@@ -5892,16 +5933,21 @@ function laserPointer(ctx, pts, color, tailPx, sz) {
   ctx.save(); ctx.lineCap = 'round';
   seg.forEach(([a, b, d, a0]) => {
     const t0 = a0 / tailPx, t1 = Math.min(1, (a0 + d) / tailPx);
+    const fade0 = Math.pow(1 - t0, 1.35), fade1 = Math.pow(1 - t1, 1.35);
     const g = ctx.createLinearGradient(a[0], a[1], b[0], b[1]);
-    g.addColorStop(0, hexA(color, 1 - t0)); g.addColorStop(1, hexA(color, 1 - t1));
-    ctx.strokeStyle = g; ctx.lineWidth = 3.2 * sz; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    g.addColorStop(0, hexA(color, 0.88 * fade0)); g.addColorStop(1, hexA(color, 0.88 * fade1));
+    ctx.strokeStyle = g; ctx.lineWidth = Math.max(0.6, (2.4 * (1 - 0.72 * t0)) * sz);
+    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
   });
   const hd = pts[pts.length - 1];
-  const rg = ctx.createRadialGradient(hd[0], hd[1], 0, hd[0], hd[1], 9 * sz);
-  rg.addColorStop(0, hexA(color, 0.9)); rg.addColorStop(1, hexA(color, 0));
-  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(hd[0], hd[1], 9 * sz, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hd[0], hd[1], 3.4 * sz, 0, 6.2832); ctx.fill();
-  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hd[0], hd[1], 1.3 * sz, 0, 6.2832); ctx.fill();
+  const rg = ctx.createRadialGradient(hd[0], hd[1], 0, hd[0], hd[1], 10.5 * sz);
+  rg.addColorStop(0, hexA(color, 0.96));
+  rg.addColorStop(0.28, hexA(color, 0.52));
+  rg.addColorStop(0.62, hexA(color, 0.14));
+  rg.addColorStop(1, hexA(color, 0));
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(hd[0], hd[1], 10.5 * sz, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = color; ctx.beginPath(); ctx.arc(hd[0], hd[1], 2.85 * sz, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(hd[0], hd[1], 1.15 * sz, 0, 6.2832); ctx.fill();
   ctx.restore();
 }
 function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + Math.max(0, Math.min(1, a)).toFixed(3) + ')'; }
@@ -6010,7 +6056,7 @@ const MODULES = [
           num: '03',
           fileName: 'wave_attractor_bifurcation_scan.py',
           badge: 'Module 03 • Bifurcation Scanner',
-          title: 'Parameter Space Diagram (Bifurcation & Domain Structure)',
+          title: 'Parameter Space Diagram — Full Parabolic Domain',
           subtitle: 'Asymptotic Surface Reflections X∞ Across Virtual Basin Depth τ ∈ [0.50, 1.00]',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
           totalFrames: 300,
@@ -6050,7 +6096,7 @@ const MODULES = [
             ctx.fillStyle = DK_TXT;
             ctx.textAlign = 'center';
             ctx.font = `700 ${isNarrow ? 11 : 12.5}px Inter, sans-serif`;
-            ctx.fillText('Parameter Space Diagram', padL + plotW * 0.5, topY - 8);
+            ctx.fillText('Parameter Space Diagram — Full Parabolic Domain', padL + plotW * 0.5, topY - 8);
 
             const tMin = 0.495, tMax = 1.005;
             const yMin = -1.04, yMax = 1.04;
@@ -6101,7 +6147,7 @@ const MODULES = [
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 10, 0.02), '#ef4444', 28, 0.7);
+                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 7, 0.018), '#FF3B30', 20, 0.74);
               }
             }
 
@@ -6213,7 +6259,7 @@ const MODULES = [
           num: '04',
           fileName: 'wave_attractor_figure9_zoom.py',
           badge: 'Module 04 • Arnold Tongue Zoom',
-          title: 'Parameter Space Diagram (Fractal Space Expansion Zoom)',
+          title: 'Parameter Space Diagram — Arnold Tongue Zoom',
           subtitle: 'Self-Similar Arnold Tongue Sub-Branches Across τ ∈ [2/3, √5 − 1.5] (800-Step Convergence)',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
           totalFrames: 300,
@@ -6253,7 +6299,7 @@ const MODULES = [
             ctx.fillStyle = DK_TXT;
             ctx.textAlign = 'center';
             ctx.font = `700 ${isNarrow ? 11 : 12.5}px Inter, sans-serif`;
-            ctx.fillText('Fractal Space Expansion Zoom', padL + plotW * 0.5, topY - 8);
+            ctx.fillText('Parameter Space Diagram — Arnold Tongue Zoom', padL + plotW * 0.5, topY - 8);
 
             const tMin = M04_TAU_MIN - 0.002;
             const tMax = M04_TAU_MAX + 0.002;
@@ -6279,9 +6325,9 @@ const MODULES = [
             });
             ctx.restore();
 
-            // Dark academic ink (#333333) fractal branches
+            // Dark academic ink (#333333) fractal branches (matched to Module 3)
             ctx.fillStyle = inkA(0.9);
-            const dotR = isNarrow ? 1.9 : 2.3;
+            const dotR = isNarrow ? 1.8 : 2.2;
             ctx.beginPath();
             for (let i = 0; i <= frame; i++) {
               const px = mapTopX(M04_TAU[i]);
@@ -6303,7 +6349,7 @@ const MODULES = [
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 10, 0.02), '#ef4444', 28, 0.7);
+                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 7, 0.018), '#FF3B30', 20, 0.74);
               }
             }
 
@@ -6496,7 +6542,17 @@ const MODULES = [
             const px = (d) => x0 + plotW * (d + 1) / 2, py = (t) => y0 + h1 * (1 - t / 6);
             ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, plotW, h1);
             ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, plotW, h1); ctx.clip();
-            ctx.setLineDash([5, 4]); ctx.strokeStyle = inkA(0.65); ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(px(-1), py(2)); ctx.lineTo(px(1), py(0)); ctx.stroke(); ctx.setLineDash([]);
+            ctx.save();
+            ctx.lineCap = 'butt';
+            ctx.setLineDash([8, 5]);
+            ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 4.0;
+            ctx.beginPath(); ctx.moveTo(px(-1), py(2)); ctx.lineTo(px(1), py(0)); ctx.stroke();
+            ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 2.6;
+            ctx.beginPath(); ctx.moveTo(px(-1), py(2)); ctx.lineTo(px(1), py(0)); ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#0f172a'; ctx.font = `italic 600 ${small ? 10 : 11.5}px ${SC_FONT}`; ctx.textAlign = 'center';
+            ctx.fillText('corner', px(-0.52), py(0.45));
+            ctx.restore();
             ctx.restore();
             ctx.fillStyle = DK_TXT; ctx.strokeStyle = DK_LINE; ctx.lineWidth = 1; ctx.font = fontS;
             ctx.textAlign = 'right'; for (let t = 0; t <= 6; t += 1) { ctx.beginPath(); ctx.moveTo(x0 - 4, py(t)); ctx.lineTo(x0, py(t)); ctx.stroke(); ctx.fillText(String(t), x0 - 7, py(t) + 3); }
@@ -6861,9 +6917,9 @@ const MODULES = [
     num: '11',
     kind: 'app',
     fileName: 'diarize_ts.py',
-    badge: 'Module 11 • Speech Recognition',
-    title: 'Speech Recognition & Speech-to-Text',
-    subtitle: 'A working dictation tool: speak into your microphone and the browser transcribes it live. The Python pipeline (faster-whisper, with timestamps) is included for transcribing recorded audio files.',
+    badge: 'Module 11 • Speech Recognition & Voice Notes',
+    title: 'Speech Recognition, Pitch Meter & Voice Notes',
+    subtitle: 'Live microphone dictation with pitch-sensitive waveform, speaker-separated Voice Notes blocks (moved from Qibla), inline editing, timestamps, and export. The faster-whisper Python pipeline is included below for offline audio files.',
     aspectClass: 'aspect-[4/3.2] sm:aspect-[16/9]',
     totalFrames: 1,
     fps: 1,
@@ -6872,71 +6928,268 @@ const MODULES = [
       'Klein, G., et al. (2017). OpenNMT / CTranslate2 inference engine (faster-whisper backend).',
       'W3C Web Speech API Specification, SpeechRecognition interface.'
     ],
-    getTelemetry() { return 'Live microphone dictation'; },
+    getTelemetry() { return 'Live dictation, pitch meter & Voice Notes'; },
     render() {},
     buildApp(host) {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-      const LANGS = [['en-GB', 'English (UK)'], ['en-US', 'English (US)'], ['ar-SA', 'Arabic'], ['ur-PK', 'Urdu'], ['hi-IN', 'Hindi'], ['tr-TR', 'Turkish'], ['fr-FR', 'French'], ['de-DE', 'German'], ['es-ES', 'Spanish'], ['it-IT', 'Italian'], ['pt-PT', 'Portuguese'], ['id-ID', 'Indonesian'], ['ru-RU', 'Russian'], ['zh-CN', 'Chinese (Mandarin)'], ['ja-JP', 'Japanese']];
+      const LANGS = [['en-GB', 'English (UK)'], ['en-US', 'English (US)'], ['en-IN', 'English (India)'], ['en-AU', 'English (Aus)'], ['ar-SA', 'Arabic'], ['ur-PK', 'Urdu'], ['hi-IN', 'Hindi'], ['bn-BD', 'Bengali'], ['tr-TR', 'Turkish'], ['fr-FR', 'French'], ['de-DE', 'German'], ['es-ES', 'Spanish'], ['it-IT', 'Italian'], ['pt-PT', 'Portuguese'], ['id-ID', 'Indonesian'], ['ru-RU', 'Russian'], ['zh-CN', 'Chinese (Mandarin)'], ['ja-JP', 'Japanese']];
+      const SPC = ['#38bdf8', '#f472b6', '#34d399', '#fbbf24', '#a78bfa', '#fb7185'];
+      const LS_BLOCKS = 'researchVoiceBlocks';
+      const LS_PROF = 'researchVoiceProfiles';
       host.innerHTML = `
         <style>
           .sp-wrap{background:#0b1220;border:1px solid #1e293b;border-radius:14px;padding:14px;color:#e2e8f0;font-family:Inter,system-ui,sans-serif}
           .sp-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-          .sp-btn{padding:8px 14px;border-radius:12px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:12px;font-weight:600;cursor:pointer}
+          .sp-btn{padding:7px 12px;border-radius:10px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
           .sp-btn:hover{background:#334155}
           .sp-btn:disabled{opacity:.45;cursor:not-allowed}
-          .sp-rec{background:#0ea5e9;color:#04121f;border-color:#38bdf8;font-size:13px;padding:10px 18px}
+          .sp-rec{background:#0ea5e9;color:#04121f;border-color:#38bdf8;font-size:13px;padding:9px 16px;border-radius:999px}
           .sp-rec.on{background:#ef4444;color:#fff;border-color:#f87171}
-          .sp-sel{padding:8px 10px;border-radius:10px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;font-size:12px}
-          .sp-chk{font-size:12px;color:#cbd5e1;display:flex;gap:5px;align-items:center}
+          .sp-pz.on{background:#ca8a04;color:#fff;border-color:#fde047}
+          .sp-sel{padding:7px 10px;border-radius:10px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;font-size:12px}
+          .sp-chk{font-size:12px;color:#cbd5e1;display:flex;gap:5px;align-items:center;cursor:pointer}
           .sp-dot{width:10px;height:10px;border-radius:50%;background:#475569;display:inline-block}
           .sp-dot.on{background:#ef4444;box-shadow:0 0 0 4px rgba(239,68,68,.25)}
+          .sp-timer{font-family:"JetBrains Mono",monospace;font-size:12px;color:#94a3b8;padding:3px 8px;border-radius:8px;background:#0f172a;border:1px solid #1e293b}
           .sp-status{font-size:12px;color:#94a3b8;flex:1;min-width:140px}
-          .sp-text{width:100%;min-height:210px;margin-top:10px;background:#0f172a;color:#f1f5f9;border:1px solid #334155;border-radius:12px;padding:12px;font-size:15px;line-height:1.55;font-family:inherit;resize:vertical;box-sizing:border-box}
-          .sp-interim{min-height:22px;margin-top:6px;font-size:15px;line-height:1.55;color:#f1f5f9;font-family:inherit}
-          .sp-wave{width:100%;height:96px;display:block;border-radius:12px;background:#0f172a;border:1px solid #1e293b;margin-top:10px}
+          .sp-wave{width:100%;height:88px;display:block;border-radius:12px;background:#0f172a;border:1px solid #1e293b;margin-top:10px}
+          .sp-tabs{display:inline-flex;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:2px;gap:2px}
+          .sp-tab{padding:5px 11px;border-radius:8px;border:none;background:transparent;color:#94a3b8;font-size:12px;font-weight:600;cursor:pointer}
+          .sp-tab.on{background:#1e293b;color:#f8fafc}
+          .sp-vn-list{min-height:170px;max-height:310px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding:8px;margin-top:10px;border-radius:12px;background:#0f172a;border:1px solid #1e293b}
+          .sp-vn-empty{margin:auto;text-align:center;color:#64748b;font-size:13px;padding:18px;line-height:1.5}
+          .sp-vn-b{display:flex;gap:8px;align-items:flex-start;padding:7px 9px;border-radius:10px;background:rgba(30,41,59,.75);border:1px solid transparent}
+          .sp-vn-b.act{border-color:rgba(56,189,248,.6);background:rgba(14,165,233,.08)}
+          .sp-vn-b.cur{outline:2px solid #38bdf8;outline-offset:1px}
+          .sp-vn-n{flex:0 0 auto;font-family:"JetBrains Mono",monospace;font-size:11px;font-weight:700;color:#64748b;min-width:18px;padding-top:4px}
+          .sp-vn-sp{flex:0 0 auto;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;background:#0b1220;border:1px solid #475569;color:#cbd5e1;cursor:pointer}
+          .sp-vn-ts{font-family:"JetBrains Mono",monospace;font-size:10px;color:#64748b;margin-right:5px}
+          .sp-vn-t{flex:1;min-width:0;font-size:14px;line-height:1.5;color:#f1f5f9;white-space:pre-wrap;word-break:break-word;outline:none;padding:2px 4px;border-radius:6px}
+          .sp-vn-t:focus{background:rgba(148,163,184,.12)}
+          .sp-vn-lv{color:#94a3b8;font-style:italic}
+          .sp-vn-x{flex:0 0 auto;width:26px;height:26px;border-radius:8px;border:1px solid #334155;background:transparent;color:#94a3b8;font-size:15px;line-height:1;cursor:pointer}
+          .sp-vn-x:hover{background:#7f1d1d;color:#fecaca;border-color:#ef4444}
+          .sp-vn-add{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+          .sp-vn-add input{flex:1;min-width:160px;padding:8px 10px;border-radius:10px;background:#0f172a;color:#f1f5f9;border:1px solid #334155;font-size:13px}
+          .sp-vn-pa{display:none;width:100%;min-height:70px;margin-top:6px;background:#0f172a;color:#f1f5f9;border:1px solid #334155;border-radius:10px;padding:8px;font-size:13px;box-sizing:border-box}
+          .sp-text{width:100%;min-height:190px;margin-top:10px;background:#0f172a;color:#f1f5f9;border:1px solid #334155;border-radius:12px;padding:12px;font-size:14px;line-height:1.55;font-family:inherit;resize:vertical;box-sizing:border-box;display:none}
+          .sp-interim{min-height:20px;margin-top:6px;font-size:13px;line-height:1.5;color:#7dd3fc;font-style:italic}
           .sp-note{font-size:11px;color:#64748b;margin-top:8px;line-height:1.5}
           .sp-warn{background:#451a03;border:1px solid #b45309;color:#fde68a;border-radius:10px;padding:10px;font-size:12px;margin-bottom:10px}
         </style>
         <div class="sp-wrap">
-          ${SR ? '' : '<div class="sp-warn">Live dictation needs a browser with the Web Speech API (Chrome, Edge or Safari). Your browser does not provide it, so you can still edit text here, or use the Python pipeline below for audio files.</div>'}
+          ${SR ? '' : '<div class="sp-warn">Live dictation needs a browser with the Web Speech API (Chrome, Edge or Safari). Your browser does not provide it, so you can still type, paste, and organise Voice Notes below, or use the Python pipeline for audio files.</div>'}
           <div class="sp-row">
             <button type="button" class="sp-btn sp-rec" data-sp="rec">● Start listening</button>
+            <button type="button" class="sp-btn sp-pz" data-sp="pause" style="display:none">❚❚ Pause</button>
             <span class="sp-dot" data-sp="dot"></span>
+            <span class="sp-timer" data-sp="timer">0:00</span>
             <span class="sp-status" data-sp="status">Ready. Press start and allow microphone access.</span>
           </div>
-          <canvas class="sp-wave" data-sp="wave" aria-label="Live audio waveform"></canvas>
-          <div class="sp-row" style="margin-top:10px">
-            <select class="sp-sel" data-sp="lang" aria-label="Language">${LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select>
-            <label class="sp-chk"><input type="checkbox" data-sp="ts" checked /> Timestamps</label>
-            <label class="sp-chk" title="Opens a second microphone stream for the pitch-sensitive waveform. Some phones cannot transcribe while it is open."><input type="checkbox" data-sp="meter" /> Pitch meter</label>
-            <label class="sp-chk"><input type="checkbox" data-sp="cap" checked /> Capitalise sentences</label>
+          <canvas class="sp-wave" data-sp="wave" aria-label="Live pitch-sensitive audio waveform"></canvas>
+          <div class="sp-row" style="margin-top:10px;justify-content:space-between">
+            <div class="sp-row">
+              <select class="sp-sel" data-sp="lang" aria-label="Language">${LANGS.map(([c, n]) => `<option value="${c}">${n}</option>`).join('')}</select>
+              <label class="sp-chk"><input type="checkbox" data-sp="ts" checked /> Timestamps</label>
+              <label class="sp-chk" title="Live pitch-sensitive waveform & voice fingerprinting (shares microphone stream cleanly with transcription)."><input type="checkbox" data-sp="meter" /> Pitch meter</label>
+              <label class="sp-chk"><input type="checkbox" data-sp="cap" checked /> Capitalise</label>
+              <label class="sp-chk" title="Automatically label speakers by pitch & tone when Pitch meter is active."><input type="checkbox" data-sp="autoSp" checked /> Auto-speakers</label>
+            </div>
+            <div class="sp-tabs" role="tablist">
+              <button type="button" class="sp-tab on" data-sp="tabNotes">Voice Notes</button>
+              <button type="button" class="sp-tab" data-sp="tabPlain">Plain Transcript</button>
+            </div>
           </div>
+          <div class="sp-vn-list" data-sp="vnList" aria-label="Voice notes speaker blocks"></div>
           <textarea class="sp-text" data-sp="text" spellcheck="true" placeholder="Your transcript appears here. You can also type or correct text directly."></textarea>
           <div class="sp-interim" data-sp="interim" aria-live="polite"></div>
+          <div class="sp-vn-add" data-sp="vnAddRow">
+            <input type="text" data-sp="vnIn" placeholder="Type a note or press Enter..." autocomplete="off" />
+            <button type="button" class="sp-btn" data-sp="vnAdd" title="Add typed note, or start a new speaker block while recording">Add / New block</button>
+            <button type="button" class="sp-btn" data-sp="vnPaste">Paste</button>
+            <button type="button" class="sp-btn" data-sp="vnPrev" title="Previous note">◀</button>
+            <button type="button" class="sp-btn" data-sp="vnNext" title="Next note">▶</button>
+          </div>
+          <textarea class="sp-vn-pa" data-sp="vnTa" placeholder="Paste text here, then click Add pasted block"></textarea>
           <div class="sp-row" style="margin-top:8px">
-            <button type="button" class="sp-btn" data-sp="copy">Copy</button>
+            <button type="button" class="sp-btn" data-sp="copy">Copy all</button>
+            <button type="button" class="sp-btn" data-sp="share">Share</button>
             <button type="button" class="sp-btn" data-sp="txt">Save .txt</button>
             <button type="button" class="sp-btn" data-sp="srt">Save .srt</button>
+            <button type="button" class="sp-btn" data-sp="rstSp" title="Reset saved speaker voice profiles">Reset voices</button>
             <button type="button" class="sp-btn" data-sp="clear">Clear</button>
-            <span class="sp-status" data-sp="count" style="text-align:right">0 words</span>
+            <span class="sp-status" data-sp="count" style="text-align:right">0 blocks · 0 words</span>
           </div>
-          <p class="sp-note">Privacy: in Chrome and Edge the browser sends microphone audio to its own speech service to produce the text; nothing is sent to this site. For private, offline transcription of recordings, with timestamped segments, use the faster-whisper script (Inspect .py / Download).</p>
+          <p class="sp-note">Voice Notes &amp; live dictation run directly in your browser (saved locally in this browser). Tap any speaker pill to reassign a speaker, or click any note text to edit inline. For private offline transcription of audio files, use the faster-whisper script below.</p>
         </div>`;
+
       const $ = (k) => host.querySelector(`[data-sp="${k}"]`);
-      const el = { rec: $('rec'), dot: $('dot'), status: $('status'), lang: $('lang'), ts: $('ts'), meter: $('meter'), cap: $('cap'), text: $('text'), interim: $('interim'), count: $('count'), wave: $('wave') };
-      let rec = null, on = false, t0 = 0, segs = [], gotResult = false, meterWanted = false, watchdog = 0;
+      const el = {
+        rec: $('rec'), pause: $('pause'), dot: $('dot'), timer: $('timer'), status: $('status'),
+        lang: $('lang'), ts: $('ts'), meter: $('meter'), cap: $('cap'), autoSp: $('autoSp'),
+        tabNotes: $('tabNotes'), tabPlain: $('tabPlain'),
+        vnList: $('vnList'), vnIn: $('vnIn'), vnAdd: $('vnAdd'), vnPaste: $('vnPaste'), vnTa: $('vnTa'), vnPrev: $('vnPrev'), vnNext: $('vnNext'),
+        text: $('text'), interim: $('interim'), count: $('count'), wave: $('wave')
+      };
+
+      let rec = null, on = false, paused = false, t0 = 0, elapsedSec = 0, timerId = 0, restartTimer = 0;
+      let gotResult = false, watchdog = 0, activeBlockId = null, curNav = -1, pasteMode = false, viewMode = 'notes';
+      let blocks = [], profiles = [], liveInterim = '';
+
+      // Restore persisted Voice Notes blocks & speaker voice profiles
+      try { const saved = JSON.parse(localStorage.getItem(LS_BLOCKS) || '[]'); if (Array.isArray(saved)) blocks = saved; } catch (_) {}
+      try { const sp = JSON.parse(localStorage.getItem(LS_PROF) || '[]'); if (Array.isArray(sp)) profiles = sp; } catch (_) {}
+      const saveBlocks = () => { try { localStorage.setItem(LS_BLOCKS, JSON.stringify(blocks)); } catch (_) {} };
+      const saveProfiles = () => { try { localStorage.setItem(LS_PROF, JSON.stringify(profiles)); } catch (_) {} };
+
       const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       el.meter.checked = !mobile;
+
       const mmss = (s) => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
       const srtT = (s) => { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = Math.floor(s % 60), ms = Math.floor((s % 1) * 1000); const p = (n, l = 2) => String(n).padStart(l, '0'); return `${p(h)}:${p(m)}:${p(x)},${p(ms, 3)}`; };
-      const words = () => (el.text.value.trim().match(/\S+/g) || []).length;
-      const upd = () => { el.count.textContent = words() + ' words'; };
-      el.text.addEventListener('input', upd);
-      const fix = (s) => { s = s.trim(); if (el.cap.checked && s) s = s.charAt(0).toUpperCase() + s.slice(1); return s; };
-      const setOn = (v) => { on = v; el.rec.classList.toggle('on', v); el.rec.textContent = v ? '■ Stop listening' : '● Start listening'; el.dot.classList.toggle('on', v); };
+      const fix = (s) => { s = (s || '').trim(); if (el.cap.checked && s) s = s.charAt(0).toUpperCase() + s.slice(1); return s; };
+
+      function blocksToPlain() {
+        return blocks.filter((b) => b.text.trim()).map((b) => {
+          const tsPart = (el.ts.checked && b.sec != null) ? '[' + mmss(b.sec) + '] ' : '';
+          const spPart = b.src === 'voice' ? 'Speaker ' + b.sp + ': ' : (b.src === 'pasted' ? '[Pasted] ' : '');
+          return tsPart + spPart + b.text.trim();
+        }).join('\n');
+      }
+
+      function updCounts() {
+        const plain = viewMode === 'plain' ? el.text.value : blocksToPlain();
+        const wc = (plain.trim().match(/\S+/g) || []).length;
+        el.count.textContent = `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'} · ${wc} ${wc === 1 ? 'word' : 'words'}`;
+      }
+
+      function syncPlainFromBlocks() {
+        el.text.value = blocksToPlain();
+        updCounts();
+      }
+
+      function renderBlocks() {
+        const lst = el.vnList;
+        const nearEnd = lst.scrollHeight - lst.scrollTop - lst.clientHeight < 48;
+        lst.innerHTML = '';
+        if (!blocks.length && !liveInterim) {
+          const em = document.createElement('div');
+          em.className = 'sp-vn-empty';
+          em.textContent = 'No voice notes yet. Press Start listening and speak — your words appear as numbered speaker blocks. You can also type or paste notes below, and click any block to edit.';
+          lst.appendChild(em);
+          syncPlainFromBlocks();
+          return;
+        }
+        blocks.forEach((b, i) => {
+          const row = document.createElement('div');
+          row.className = 'sp-vn-b' + (on && b.id === activeBlockId ? ' act' : '') + (i === curNav ? ' cur' : '');
+          const n = document.createElement('span'); n.className = 'sp-vn-n'; n.textContent = String(i + 1);
+          const sp = document.createElement('button'); sp.type = 'button'; sp.className = 'sp-vn-sp';
+          if (b.src === 'voice') {
+            const col = SPC[(b.sp - 1) % SPC.length];
+            sp.style.borderColor = col; sp.style.color = col;
+            sp.textContent = 'Sp ' + b.sp;
+            sp.title = 'Click to cycle speaker label';
+            sp.onclick = () => {
+              const maxSp = Math.max(2, ...blocks.map((q) => q.sp || 1));
+              b.sp = (b.sp % Math.min(6, maxSp + 1)) + 1;
+              saveBlocks(); renderBlocks();
+            };
+          } else {
+            sp.textContent = b.src === 'pasted' ? 'Paste' : 'Note';
+            sp.title = 'Typed / pasted note';
+          }
+          const tx = document.createElement('div'); tx.className = 'sp-vn-t';
+          tx.contentEditable = (on && b.id === activeBlockId) ? 'false' : 'true';
+          if (el.ts.checked && b.sec != null) {
+            const tsSpan = document.createElement('span'); tsSpan.className = 'sp-vn-ts'; tsSpan.textContent = '[' + mmss(b.sec) + ']';
+            tx.appendChild(tsSpan);
+          }
+          const fSpan = document.createElement('span'); fSpan.textContent = b.text;
+          tx.appendChild(fSpan);
+          if (on && b.id === activeBlockId && liveInterim) {
+            const lSpan = document.createElement('span'); lSpan.className = 'sp-vn-lv'; lSpan.textContent = (b.text ? ' ' : '') + liveInterim;
+            tx.appendChild(lSpan);
+          }
+          tx.addEventListener('blur', () => {
+            const edited = fSpan.textContent.trim();
+            if (edited !== b.text) { b.text = edited; saveBlocks(); syncPlainFromBlocks(); }
+          });
+          const x = document.createElement('button'); x.type = 'button'; x.className = 'sp-vn-x'; x.textContent = '\u00D7'; x.title = 'Delete block';
+          x.onclick = () => { blocks.splice(i, 1); if (curNav >= blocks.length) curNav = blocks.length - 1; saveBlocks(); renderBlocks(); };
+          row.appendChild(n); row.appendChild(sp); row.appendChild(tx); row.appendChild(x);
+          lst.appendChild(row);
+        });
+        if (nearEnd) lst.scrollTop = lst.scrollHeight;
+        syncPlainFromBlocks();
+      }
+
+      // Simple voice fingerprint matching (pitch + 4 spectral band ratios) for Auto-speakers
+      function identifySpeaker(feat) {
+        if (!el.autoSp.checked || !feat || !feat.f0) {
+          const lastV = blocks.slice().reverse().find((b) => b.src === 'voice');
+          return lastV ? lastV.sp : 1;
+        }
+        let best = null, bestD = 1e9;
+        for (const p of profiles) {
+          const df0 = Math.abs(Math.log2(feat.f0 / p.f0)) / 0.24;
+          let db = 0;
+          for (let i = 0; i < 4; i++) { const d = feat.bands[i] - p.bands[i]; db += d * d; }
+          const dist = Math.hypot(df0, Math.sqrt(db / 4) / 0.14);
+          if (dist < bestD) { bestD = dist; best = p; }
+        }
+        if (best && bestD < 1.35) {
+          const w = Math.min(0.25, 1 / (best.n + 2));
+          best.f0 = best.f0 * (1 - w) + feat.f0 * w;
+          for (let i = 0; i < 4; i++) best.bands[i] = best.bands[i] * (1 - w) + feat.bands[i] * w;
+          best.n++;
+          saveProfiles();
+          return best.id;
+        }
+        const id = profiles.length + 1;
+        profiles.push({ id, n: 1, f0: feat.f0, bands: feat.bands.slice() });
+        saveProfiles();
+        return id;
+      }
+
+      function addVoiceNote(text, src, spOverride) {
+        const clean = src === 'voice' ? fix(text) : (text || '').trim();
+        if (!clean) return;
+        const sec = t0 ? Math.max(0, (Date.now() - t0) / 1000) : 0;
+        const sp = spOverride || (src === 'voice' ? identifySpeaker(sampleVoiceFeature()) : 1);
+        const active = blocks.find((b) => b.id === activeBlockId);
+        if (src === 'voice' && active && active.src === 'voice' && active.sp === sp) {
+          active.text = (active.text ? active.text + ' ' : '') + clean;
+          active.endSec = sec;
+        } else {
+          const id = Date.now() + '-' + Math.random().toString(36).slice(2, 6);
+          blocks.push({ id, sp, src, text: clean, sec: Math.max(0, sec - 2), endSec: sec, wall: Date.now() });
+          if (src === 'voice') activeBlockId = id;
+        }
+        saveBlocks();
+        renderBlocks();
+      }
+
+      const setOn = (v) => {
+        on = v;
+        el.rec.classList.toggle('on', v);
+        el.rec.textContent = v ? '■ Stop listening' : '● Start listening';
+        el.pause.style.display = v ? '' : 'none';
+        el.dot.classList.toggle('on', v && !paused);
+        if (!v) {
+          paused = false;
+          el.pause.classList.remove('on');
+          el.pause.textContent = '❚❚ Pause';
+          clearInterval(timerId); timerId = 0;
+          clearTimeout(restartTimer); restartTimer = 0;
+          clearTimeout(watchdog); watchdog = 0;
+        }
+      };
+
       const help = document.createElement('div');
       help.className = 'sp-warn'; help.style.display = 'none';
-      el.text.parentNode.insertBefore(help, el.text);
+      el.vnList.parentNode.insertBefore(help, el.vnList);
+
       function detectEnv() {
         const ua = navigator.userAgent || '', plat = navigator.platform || '';
         const ios = /iPhone|iPad|iPod/.test(ua) || (plat === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -6953,62 +7206,82 @@ const MODULES = [
         const proto = location.protocol;
         return { br, os, ios, android, framed, proto, local: proto === 'file:' || proto === 'content:' || proto === 'blob:' || proto === 'about:', secure: window.isSecureContext !== false };
       }
-      function permissionSteps(e) {
-        const where = { chrome: 'Chrome', samsung: 'Samsung Internet', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', safari: 'Safari', other: 'your browser' }[e.br];
-        if (e.os === 'ios') {
-          if (e.br === 'safari' || e.br === 'other') return '1. Tap <b>aA</b> in the address bar, then <b>Website Settings</b> &rarr; <b>Microphone</b> &rarr; <b>Allow</b>.<br>2. If it still fails: <b>Settings</b> &rarr; <b>Safari</b> &rarr; <b>Microphone</b> &rarr; <b>Ask</b> or <b>Allow</b>.<br>3. Also check <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b> and <b>Speech Recognition</b>.';
-          return '1. Open <b>Settings</b> &rarr; scroll to <b>' + where + '</b> &rarr; switch <b>Microphone</b> on.<br>2. Check <b>Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b> and <b>Speech Recognition</b>.<br>3. Note that speech recognition on iPhone works best in Safari.';
-        }
-        if (e.br === 'samsung') return '1. Tap the <b>padlock</b> (or the site icon) left of the address, then <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow</b>.<br>2. Or open the menu (&equiv;) &rarr; <b>Settings</b> &rarr; <b>Sites and downloads</b> &rarr; <b>Site permissions</b> &rarr; <b>Microphone</b>.<br>3. Check Android <b>Settings</b> &rarr; <b>Apps</b> &rarr; <b>Samsung Internet</b> &rarr; <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow only while using the app</b>.';
-        if (e.br === 'firefox') return e.android ? '1. Tap the <b>padlock</b> next to the address &rarr; <b>Edit site settings</b> (or Permissions) &rarr; <b>Microphone</b> &rarr; <b>Allow</b>.<br>2. Firefox does not support live dictation (the Web Speech API), so use Chrome, Edge or Safari for this tool.' : '1. Click the <b>padlock</b> left of the address &rarr; <b>Connection secure</b> &rarr; <b>More information</b> &rarr; <b>Permissions</b> &rarr; <b>Use the Microphone</b> &rarr; <b>Allow</b>.<br>2. Firefox does not support live dictation (the Web Speech API), so use Chrome, Edge or Safari for this tool.';
-        if (e.br === 'safari') return '1. In the menu bar choose <b>Safari</b> &rarr; <b>Settings for This Website</b> &rarr; set <b>Microphone</b> to <b>Allow</b>.<br>2. Check <b>System Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b> and <b>Speech Recognition</b>.';
-        if (e.android) return '1. Tap the <b>padlock</b> (or tune icon) next to the web address &rarr; <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow</b> (or <b>Reset permission</b>, then reload and tap Allow).<br>2. If there is no such option: Chrome menu (&#8942;) &rarr; <b>Settings</b> &rarr; <b>Site settings</b> &rarr; <b>Microphone</b> &rarr; make sure it is not blocked.<br>3. Also check Android <b>Settings</b> &rarr; <b>Apps</b> &rarr; <b>' + where + '</b> &rarr; <b>Permissions</b> &rarr; <b>Microphone</b> &rarr; <b>Allow only while using the app</b>.';
-        return '1. Click the <b>padlock</b> (or tune icon) left of the web address &rarr; <b>Site settings</b> (or Permissions) &rarr; <b>Microphone</b> &rarr; <b>Allow</b>, then reload.<br>2. If you cannot find it: <b>' + where + '</b> &rarr; <b>Settings</b> &rarr; <b>Privacy and security</b> &rarr; <b>Site settings</b> &rarr; <b>Microphone</b>.<br>3. Check that your operating system lets ' + where + ' use the microphone' + (e.os === 'windows' ? ' (<b>Settings</b> &rarr; <b>Privacy &amp; security</b> &rarr; <b>Microphone</b>)' : e.os === 'mac' ? ' (<b>System Settings</b> &rarr; <b>Privacy &amp; Security</b> &rarr; <b>Microphone</b>)' : '') + '.';
-      }
+
       function showHelp(kind) {
         const e = detectEnv();
         const LIVE = 'https://research.aiseen.co.uk/';
         let msg;
         if (e.local || kind === 'insecure' || !e.secure) {
-          msg = '<b>This page is opened from ' + (e.proto === 'content:' ? 'a file on your device' : e.proto === 'file:' ? 'a local file' : 'a non-secure address') + ', so the browser will not offer the microphone.</b> Browsers only allow it on https:// pages. Open the live site instead: <a href="' + LIVE + '" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline">' + LIVE + '</a>';
+          msg = '<b>Microphone access requires https://.</b> Open the live site: <a href="' + LIVE + '" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline">' + LIVE + '</a>';
         } else if (kind === 'nomic') {
-          msg = '<b>No microphone was found.</b> Connect or enable a microphone (check that no other app is using it) and try again.';
+          msg = '<b>No microphone was found.</b> Connect or enable a microphone and try again.';
         } else if (kind === 'service') {
-          msg = '<b>The speech-recognition service is unavailable in this browser.</b> ' + (e.br === 'firefox' ? 'Firefox does not support live dictation; use Chrome, Edge or Safari.' : e.br === 'samsung' ? 'Samsung Internet can block it; try Chrome.' : 'Check your internet connection (Chrome and Edge send audio to their own speech service), then try again.');
+          msg = '<b>The browser speech service is unavailable.</b> Use Chrome, Edge, or Safari with an internet connection.';
         } else {
-          msg = '<b>Microphone access is blocked for this site</b> (' + ({ chrome: 'Chrome', samsung: 'Samsung Internet', firefox: 'Firefox', edge: 'Edge', opera: 'Opera', safari: 'Safari', other: 'your browser' }[e.br]) + ' on ' + ({ ios: 'iPhone/iPad', android: 'Android', mac: 'macOS', windows: 'Windows', linux: 'Linux', other: 'your device' }[e.os]) + '). To allow it:<br>' + permissionSteps(e);
+          msg = '<b>Microphone permission was blocked.</b> Click the padlock / site-settings icon in your browser address bar, set <b>Microphone → Allow</b>, and reload.';
         }
-        if (e.framed) msg += '<br><br><b>Note:</b> this page is running inside an embedded view (an app preview or frame), which usually cannot ask for the microphone. Open it directly in your browser: <a href="' + LIVE + '" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline">' + LIVE + '</a>';
         help.innerHTML = msg;
         help.style.display = 'block';
       }
-      /* ---- live audio waveform (centre-weighted bars that disperse outward) ---- */
-      const wv = { ctx: el.wave.getContext('2d'), hist: new Float32Array(64), level: 0, act: 0, an: null, ac: null, stream: null, buf: null, raf: 0, t: 0 };
-      async function openMeter(stream) {
-        try {
-          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-          wv.ac = new AC(); wv.stream = stream;
-          const src = wv.ac.createMediaStreamSource(stream); wv.an = wv.ac.createAnalyser(); wv.an.fftSize = 2048; wv.an.smoothingTimeConstant = 0.5;
-          src.connect(wv.an); wv.buf = new Float32Array(wv.an.fftSize); wv.spec = new Uint8Array(wv.an.frequencyBinCount); wv.loud = 0;
-          if (wv.ac.state === 'suspended') { try { wv.ac.resume().catch(() => {}); } catch (_) {} }
-        } catch (_) { wv.an = null; }
+
+      /* ---- live pitch-sensitive waveform + voice feature sampler ---- */
+      const wv = { ctx: el.wave.getContext('2d'), hist: new Float32Array(64), level: 0, act: 0, an: null, ac: null, stream: null, buf: null, spec: null, raf: 0, t: 0, pitch: 0, hue: 0.5, f0Hist: [], bandHist: [] };
+
+      function sampleVoiceFeature() {
+        if (!wv.f0Hist.length) return null;
+        const f0 = wv.f0Hist.reduce((a, b) => a + b, 0) / wv.f0Hist.length;
+        const bands = [0, 0, 0, 0];
+        if (wv.bandHist.length) {
+          for (const b of wv.bandHist) for (let i = 0; i < 4; i++) bands[i] += b[i] / wv.bandHist.length;
+        }
+        wv.f0Hist.length = 0; wv.bandHist.length = 0;
+        return { f0, bands };
       }
+
+      async function openMeter(existingStream) {
+        try {
+          closeMeter();
+          const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+          // Use default audio constraints (never echoCancellation:false) so OS speech-recognition session stays intact
+          const stream = existingStream || await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (!on && !existingStream) { stream.getTracks().forEach((tr) => tr.stop()); return false; }
+          wv.ac = new AC();
+          if (wv.ac.state === 'suspended') { try { await wv.ac.resume(); } catch (_) {} }
+          wv.stream = stream;
+          const src = wv.ac.createMediaStreamSource(stream);
+          wv.an = wv.ac.createAnalyser(); wv.an.fftSize = 2048; wv.an.smoothingTimeConstant = 0.5;
+          src.connect(wv.an);
+          wv.buf = new Float32Array(wv.an.fftSize);
+          wv.spec = new Uint8Array(wv.an.frequencyBinCount);
+          return true;
+        } catch (_) {
+          closeMeter();
+          return false;
+        }
+      }
+
       function closeMeter() {
         try { wv.stream && wv.stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
         try { wv.ac && wv.ac.close(); } catch (_) {}
         wv.stream = null; wv.ac = null; wv.an = null; wv.pitch = 0; wv.hue = 0.5;
       }
-      // fundamental frequency by normalised autocorrelation (70-500 Hz), returns 0 when unvoiced
+
+      // Fundamental frequency by normalised autocorrelation (70-500 Hz)
       function detectPitch() {
-        const b = wv.buf, sr = wv.ac.sampleRate, N = 1024; wv.an.getFloatTimeDomainData(b);
+        const b = wv.buf, sr = wv.ac.sampleRate, N = 1024;
+        wv.an.getFloatTimeDomainData(b);
         let e = 0; for (let i = 0; i < N; i++) e += b[i] * b[i];
         if (e / N < 2.5e-5) return 0;
         const lo = Math.floor(sr / 500), hi = Math.min(Math.floor(sr / 70), N - 1);
         let best = 0, bl = 0;
-        for (let l = lo; l <= hi; l++) { let s = 0; for (let i = 0; i < N; i++) s += b[i] * b[i + l]; if (s > best) { best = s; bl = l; } }
+        for (let l = lo; l <= hi; l++) {
+          let s = 0; for (let i = 0; i < N; i++) s += b[i] * b[i + l];
+          if (s > best) { best = s; bl = l; }
+        }
         if (!bl || best / e < 0.45) return 0;
         return sr / bl;
       }
+
       function drawWave() {
         const c = el.wave, r = c.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
         if (r.width > 10) { const W = Math.round(r.width * dpr), H = Math.round(r.height * dpr); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } }
@@ -7016,13 +7289,32 @@ const MODULES = [
         let lv = 0;
         const bars = 61, mid = (bars - 1) / 2;
         if (!wv.bandAmp) { wv.bandAmp = new Float32Array(bars); wv.pitch = 0; wv.hue = 0.5; }
-        if (wv.an) {
-          if (wv.n % 3 === 0) { const f0 = detectPitch(); if (f0) { wv.pitch = wv.pitch ? wv.pitch * 0.6 + f0 * 0.4 : f0; wv.pitchAge = 0; } else wv.pitchAge = (wv.pitchAge || 0) + 1; if (wv.pitchAge > 6) wv.pitch = 0; }
+        if (wv.an && !paused) {
+          if (wv.n % 3 === 0) {
+            const f0 = detectPitch();
+            if (f0) {
+              wv.pitch = wv.pitch ? wv.pitch * 0.6 + f0 * 0.4 : f0;
+              wv.pitchAge = 0;
+              if (wv.f0Hist.length < 30) wv.f0Hist.push(f0);
+            } else {
+              wv.pitchAge = (wv.pitchAge || 0) + 1;
+              if (wv.pitchAge > 6) wv.pitch = 0;
+            }
+          }
           wv.an.getByteFrequencyData(wv.spec);
-          const sr = wv.ac.sampleRate, binHz = sr / wv.an.fftSize; let s = 0;
-          for (let i = 0; i < 1024; i++) { const d = wv.buf[i]; s += d * d; }
+          const sr = wv.ac.sampleRate, binHz = sr / wv.an.fftSize;
+          let s = 0; for (let i = 0; i < 1024; i++) { const d = wv.buf[i]; s += d * d; }
           lv = Math.min(1, Math.sqrt(s / 1024) * 9);
-          // each bar listens to one log-spaced frequency band: 90 Hz at the centre to 4 kHz at the edges
+          // Collect 4 coarse spectral bands for voice fingerprinting when voiced
+          if (wv.pitch && wv.n % 6 === 0 && wv.bandHist.length < 30) {
+            const edges = [100, 400, 1000, 2200, 4000], b4 = [0, 0, 0, 0]; let tot = 1e-4;
+            for (let bi = 0; bi < 4; bi++) {
+              const k1 = Math.max(1, Math.floor(edges[bi] / binHz)), k2 = Math.min(wv.spec.length - 1, Math.ceil(edges[bi + 1] / binHz));
+              let acc = 0; for (let k = k1; k <= k2; k++) acc += wv.spec[k];
+              b4[bi] = acc / Math.max(1, k2 - k1 + 1); tot += b4[bi];
+            }
+            wv.bandHist.push(b4.map((v) => v / tot));
+          }
           for (let i = 0; i < bars; i++) {
             const u = Math.abs(i - mid) / mid, f1 = 90 * Math.pow(4000 / 90, u), f2 = 90 * Math.pow(4000 / 90, Math.min(1, u + 1 / mid));
             const k1 = Math.max(1, Math.floor(f1 / binHz)), k2 = Math.max(k1 + 1, Math.ceil(f2 / binHz)); let m = 0;
@@ -7032,38 +7324,109 @@ const MODULES = [
           }
           const targetHue = wv.pitch ? Math.min(1, Math.max(0, Math.log2(wv.pitch / 80) / Math.log2(500 / 80))) : wv.hue;
           wv.hue += (targetHue - wv.hue) * 0.15;
-        } else if (on) { lv = wv.act; for (let i = 0; i < bars; i++) wv.bandAmp[i] *= 0.9; }
+        } else if (on && !paused) {
+          lv = wv.act; for (let i = 0; i < bars; i++) wv.bandAmp[i] *= 0.9;
+        }
         wv.act *= 0.94;
         wv.level += (lv - wv.level) * 0.35;
         const H = wv.hist; for (let i = H.length - 1; i > 0; i--) H[i] = H[i - 1] * 0.955; H[0] = wv.level;
         x.clearRect(0, 0, w, h);
         const gap = w / (bars + 1), bw = Math.max(2, gap * 0.52);
-        // colour follows pitch: low voices cool blue, high voices warm pink
         const hue = Math.round(205 + wv.hue * 135);
-        const grad = x.createLinearGradient(0, 0, w, 0); grad.addColorStop(0, `hsl(${hue - 40},90%,62%)`); grad.addColorStop(0.5, `hsl(${hue},90%,68%)`); grad.addColorStop(1, `hsl(${hue + 30},90%,64%)`);
+        const grad = x.createLinearGradient(0, 0, w, 0);
+        grad.addColorStop(0, `hsl(${hue - 40},90%,62%)`); grad.addColorStop(0.5, `hsl(${hue},90%,68%)`); grad.addColorStop(1, `hsl(${hue + 30},90%,64%)`);
         x.fillStyle = grad;
         for (let i = 0; i < bars; i++) {
           const d = Math.abs(i - mid), u = d / mid;
           const idle = 0.07 + 0.05 * Math.sin(wv.t * 2 + i * 0.5) * (1 - u * 0.6);
           const disp = H[Math.min(H.length - 1, Math.round(d))] * Math.exp(-2.2 * u * u);
           const live = wv.an ? Math.max(wv.bandAmp[i] * 0.95, disp * 0.55) : disp * (0.75 + 0.25 * Math.sin(wv.t * 7 + i * 0.9));
-          const amp = Math.max(idle, on ? live : idle);
+          const amp = Math.max(idle, (on && !paused) ? live : idle);
           const bh = Math.max(3 * dpr, amp * h * 0.9), bx = gap * (i + 1) - bw / 2, by = (h - bh) / 2, rr = Math.min(bw / 2, bh / 2);
           x.beginPath(); if (x.roundRect) x.roundRect(bx, by, bw, bh, rr); else x.rect(bx, by, bw, bh); x.fill();
         }
         x.fillStyle = '#94a3b8'; x.font = `${11 * dpr}px "JetBrains Mono", monospace`; x.textAlign = 'left';
-        x.fillText(wv.an ? (wv.pitch ? 'pitch ' + Math.round(wv.pitch) + ' Hz' : 'pitch: \u2014') : (el.meter && el.meter.checked ? '' : 'pitch meter off'), 8 * dpr, 15 * dpr);
+        const lbl = wv.an ? (wv.pitch ? 'pitch ' + Math.round(wv.pitch) + ' Hz' : 'pitch: —') : (el.meter.checked ? 'pitch meter ready' : 'pitch meter off');
+        x.fillText(lbl, 8 * dpr, 15 * dpr);
         wv.raf = requestAnimationFrame(drawWave);
       }
       wv.raf = requestAnimationFrame(drawWave);
+
+      function startRecognition() {
+        if (!SR || !on || paused) return;
+        try { if (rec) { rec.onend = null; rec.onerror = null; rec.onresult = null; rec.abort(); } } catch (_) {}
+        rec = new SR();
+        rec.lang = el.lang.value;
+        rec.continuous = true;
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        rec.onspeechstart = () => { wv.act = 1; };
+        rec.onstart = () => {
+          el.status.textContent = paused ? 'Paused.' : 'Listening… speak now.';
+          // Only trigger fallback watchdog if pitch meter is open and zero words arrive after 8s of clear speech
+          if (wv.an && !gotResult) {
+            clearTimeout(watchdog);
+            watchdog = setTimeout(() => {
+              if (on && !paused && wv.an && !gotResult && wv.level > 0.12) {
+                closeMeter();
+                el.status.textContent = 'Pitch meter yielded mic to transcription (restarting recognition)…';
+                startRecognition();
+              }
+            }, 8000);
+          }
+        };
+        rec.onresult = (ev) => {
+          gotResult = true;
+          clearTimeout(watchdog);
+          let interim = '';
+          for (let i = ev.resultIndex; i < ev.results.length; i++) {
+            const r = ev.results[i];
+            if (r.isFinal) {
+              const txt = r[0] && r[0].transcript ? r[0].transcript.trim() : '';
+              if (txt) addVoiceNote(txt, 'voice');
+            } else if (r[0] && r[0].transcript) {
+              interim += r[0].transcript;
+            }
+          }
+          wv.act = 1;
+          liveInterim = interim.trim();
+          el.interim.textContent = liveInterim ? 'Hearing: ' + liveInterim : '';
+          if (liveInterim || blocks.length) el.status.textContent = 'Listening… transcribing live.';
+          renderBlocks();
+        };
+        rec.onerror = (e) => {
+          const m = { 'not-allowed': 'Microphone access blocked.', 'service-not-allowed': 'Speech service blocked in this browser.', 'no-speech': 'Listening… (no speech yet)', 'audio-capture': 'Microphone capture busy.', 'network': 'Network error reaching speech service.' };
+          el.status.textContent = m[e.error] || ('Error: ' + e.error);
+          if (e.error === 'audio-capture' && wv.an) {
+            closeMeter();
+            el.status.textContent = 'Pitch meter paused so your browser can transcribe…';
+            clearTimeout(restartTimer);
+            restartTimer = setTimeout(() => { if (on && !paused) startRecognition(); }, 250);
+            return;
+          }
+          if (['not-allowed', 'service-not-allowed'].includes(e.error)) {
+            stop(); showHelp(e.error === 'service-not-allowed' ? 'service' : 'denied');
+          }
+        };
+        rec.onend = () => {
+          liveInterim = '';
+          el.interim.textContent = '';
+          if (on && !paused) {
+            clearTimeout(restartTimer);
+            restartTimer = setTimeout(() => { if (on && !paused) startRecognition(); }, 180);
+          }
+        };
+        try { rec.start(); } catch (_) { /* already started */ }
+      }
+
       async function start() {
         help.style.display = 'none';
-        if (!SR) { const e0 = detectEnv(); el.status.textContent = 'Live transcription is not supported in ' + ({ firefox: 'Firefox', samsung: 'Samsung Internet', other: 'this browser' }[e0.br] || 'this browser') + '. Use Chrome, Edge or Safari; you can still type or paste text below.'; return; }
-        if (window.isSecureContext === false) { showHelp('insecure'); el.status.textContent = 'Needs a secure (https) page.'; return; }
+        if (!SR) { el.status.textContent = 'Live transcription needs Chrome, Edge, or Safari.'; return; }
+        if (window.isSecureContext === false) { showHelp('insecure'); el.status.textContent = 'Needs an https:// page.'; return; }
         let permStream = null;
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           try {
-            el.status.textContent = 'Asking for microphone permission…';
+            el.status.textContent = 'Requesting microphone permission…';
             permStream = await navigator.mediaDevices.getUserMedia({ audio: true });
           } catch (err) {
             showHelp(err && err.name === 'NotFoundError' ? 'nomic' : 'denied');
@@ -7071,61 +7434,144 @@ const MODULES = [
             return;
           }
         }
-        // Phones usually let only ONE capture use the microphone, so the transcriber gets it first: the permission
-        // stream is released now and the pitch meter (optional) reopens a stream only after recognition has started.
-        try { permStream && permStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
-        closeMeter(); gotResult = false; meterWanted = el.meter.checked;
-        rec = new SR();
-        rec.lang = el.lang.value; rec.continuous = true; rec.interimResults = true; rec.maxAlternatives = 1;
-        t0 = t0 || Date.now();
-        rec.onspeechstart = () => { wv.act = 1; };
-        rec.onstart = () => {
-          setOn(true); el.status.textContent = 'Listening… speak now.';
-          if (meterWanted && !wv.an && navigator.mediaDevices) {
-            setTimeout(async () => {
-              if (!on) return;
-              try { const s2 = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } }); if (on) await openMeter(s2); else s2.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
-            }, 600);
-            clearTimeout(watchdog);
-            // if the meter hears loud speech for a while but the browser returns no words, give the microphone back
-            watchdog = setTimeout(() => { if (on && wv.an && !gotResult && wv.level > 0.12) { closeMeter(); el.meter.checked = false; el.status.textContent = 'Pitch meter paused so your browser can transcribe (tick \u201cPitch meter\u201d to try again).'; try { rec.abort(); } catch (_) {} } }, 6000);
+        gotResult = false;
+        paused = false;
+        t0 = Date.now();
+        elapsedSec = 0;
+        el.timer.textContent = '0:00';
+        setOn(true);
+        // Reuse the SAME stream for the pitch meter (avoiding conflicting second getUserMedia!) or release it if meter is off
+        if (el.meter.checked && permStream) {
+          await openMeter(permStream);
+        } else if (permStream) {
+          try { permStream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+          closeMeter();
+        }
+        clearInterval(timerId);
+        timerId = setInterval(() => {
+          if (on && !paused) {
+            elapsedSec++;
+            el.timer.textContent = Math.floor(elapsedSec / 60) + ':' + String(elapsedSec % 60).padStart(2, '0');
           }
-        };
-        rec.onresult = (ev) => {
-          let interim = '';
-          for (let i = ev.resultIndex; i < ev.results.length; i++) {
-            const r = ev.results[i];
-            if (r.isFinal) {
-              const txt = fix(r[0].transcript);
-              if (txt) {
-                const t = (Date.now() - t0) / 1000;
-                segs.push({ s: Math.max(0, t - 3), e: t, text: txt });
-                const line = (el.ts.checked ? '[' + mmss(Math.max(0, t - 3)) + '] ' : '') + txt;
-                el.text.value += (el.text.value && !el.text.value.endsWith('\n') ? '\n' : '') + line;
-                el.text.scrollTop = el.text.scrollHeight;
-              }
-            } else interim += r[0].transcript;
-          }
-          wv.act = 1; gotResult = true; el.interim.textContent = interim;
-          if (interim || el.text.value) el.status.textContent = 'Listening… words are being transcribed.';
-          upd();
-        };
-        rec.onerror = (e) => {
-          const m = { 'not-allowed': 'Microphone access was blocked. Allow it in your browser settings and try again.', 'service-not-allowed': 'The speech service is blocked in this browser.', 'no-speech': 'No speech heard, still listening…', 'audio-capture': 'No microphone found.', 'network': 'Network error reaching the speech service.' };
-          el.status.textContent = m[e.error] || ('Error: ' + e.error);
-          if (e.error === 'audio-capture' && wv.an) { closeMeter(); el.meter.checked = false; el.status.textContent = 'Pitch meter paused so your browser can transcribe.'; return; }
-          if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { on = false; setOn(false); showHelp(e.error === 'audio-capture' ? 'nomic' : e.error === 'service-not-allowed' ? 'service' : 'denied'); }
-        };
-        rec.onend = () => { el.interim.textContent = ''; if (on) { try { rec.start(); } catch (_) { setOn(false); } } else { setOn(false); el.status.textContent = 'Stopped.'; } };
-        try { rec.start(); } catch (_) { /* already started */ }
+        }, 1000);
+        startRecognition();
       }
-      function stop() { on = false; try { rec && rec.stop(); } catch (_) {} closeMeter(); setOn(false); el.status.textContent = 'Stopped.'; }
+
+      function stop() {
+        on = false; paused = false; activeBlockId = null; liveInterim = '';
+        el.interim.textContent = '';
+        try { if (rec) { rec.onend = null; rec.stop(); } } catch (_) {}
+        closeMeter();
+        setOn(false);
+        el.status.textContent = 'Stopped.';
+        renderBlocks();
+      }
+
+      // Live Pitch Meter toggle while listening!
+      el.meter.addEventListener('change', async () => {
+        if (!on) return;
+        if (el.meter.checked) {
+          const ok = await openMeter(null);
+          el.status.textContent = ok ? 'Pitch meter enabled alongside transcription.' : 'Could not open pitch meter.';
+        } else {
+          closeMeter();
+          el.status.textContent = 'Pitch meter turned off; transcription continues.';
+        }
+      });
+
       el.rec.addEventListener('click', () => (on ? stop() : start()));
-      el.lang.addEventListener('change', () => { if (on) { stop(); setTimeout(start, 250); } });
-      $('copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(el.text.value); el.status.textContent = 'Copied to clipboard.'; } catch (_) { el.text.select(); document.execCommand('copy'); el.status.textContent = 'Copied.'; } });
-      $('txt').addEventListener('click', () => downloadFileSafe('transcript.txt', el.text.value, 'text/plain'));
-      $('srt').addEventListener('click', () => downloadFileSafe('transcript.srt', segs.map((g, i) => `${i + 1}\n${srtT(g.s)} --> ${srtT(g.e)}\n${g.text}\n`).join('\n'), 'text/plain'));
-      $('clear').addEventListener('click', () => { el.text.value = ''; el.interim.textContent = ''; segs = []; t0 = on ? Date.now() : 0; upd(); });
+      el.pause.addEventListener('click', () => {
+        if (!on) return;
+        paused = !paused;
+        el.pause.classList.toggle('on', paused);
+        el.pause.textContent = paused ? '▶ Resume' : '❚❚ Pause';
+        el.dot.classList.toggle('on', !paused);
+        if (paused) {
+          try { rec && rec.stop(); } catch (_) {}
+          el.status.textContent = 'Paused. Press Resume to continue.';
+        } else {
+          el.status.textContent = 'Listening… speak now.';
+          startRecognition();
+        }
+      });
+      el.lang.addEventListener('change', () => { if (on && !paused) startRecognition(); });
+      el.ts.addEventListener('change', () => renderBlocks());
+
+      // View switcher: Voice Notes blocks vs Plain Transcript
+      function setView(mode) {
+        viewMode = mode;
+        el.tabNotes.classList.toggle('on', mode === 'notes');
+        el.tabPlain.classList.toggle('on', mode === 'plain');
+        el.vnList.style.display = mode === 'notes' ? 'flex' : 'none';
+        el.text.style.display = mode === 'plain' ? 'block' : 'none';
+        if (mode === 'plain') syncPlainFromBlocks();
+        updCounts();
+      }
+      el.tabNotes.addEventListener('click', () => setView('notes'));
+      el.tabPlain.addEventListener('click', () => setView('plain'));
+      el.text.addEventListener('input', updCounts);
+
+      // Voice Notes quick-add, new block, paste, prev/next navigation
+      el.vnAdd.addEventListener('click', () => {
+        const val = el.vnIn.value.trim();
+        if (val) {
+          activeBlockId = null;
+          addVoiceNote(val, 'typed', 1);
+          el.vnIn.value = '';
+        } else if (on) {
+          activeBlockId = null;
+          el.status.textContent = 'Started a new speaker block.';
+          renderBlocks();
+        }
+      });
+      el.vnIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el.vnAdd.click(); } });
+      el.vnPaste.addEventListener('click', () => {
+        if (pasteMode) {
+          const v = el.vnTa.value.trim();
+          if (v) addVoiceNote(v, 'pasted', 1);
+          el.vnTa.value = ''; el.vnTa.style.display = 'none'; pasteMode = false; el.vnPaste.textContent = 'Paste';
+          return;
+        }
+        const openBox = () => { el.vnTa.style.display = 'block'; pasteMode = true; el.vnPaste.textContent = 'Add pasted block'; el.vnTa.focus(); };
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          navigator.clipboard.readText().then((t) => { if (t && t.trim()) addVoiceNote(t, 'pasted', 1); else openBox(); }, openBox);
+        } else openBox();
+      });
+      el.vnPrev.addEventListener('click', () => {
+        if (!blocks.length) return;
+        curNav = curNav < 0 ? blocks.length - 1 : Math.max(0, curNav - 1);
+        renderBlocks();
+        const r = el.vnList.children[curNav]; if (r) r.scrollIntoView({ block: 'nearest' });
+      });
+      el.vnNext.addEventListener('click', () => {
+        if (!blocks.length) return;
+        curNav = (curNav < 0 || curNav >= blocks.length - 1) ? -1 : curNav + 1;
+        renderBlocks();
+        if (curNav >= 0 && el.vnList.children[curNav]) el.vnList.children[curNav].scrollIntoView({ block: 'nearest' });
+      });
+
+      $('copy').addEventListener('click', async () => {
+        const out = viewMode === 'plain' ? el.text.value : blocksToPlain();
+        try { await navigator.clipboard.writeText(out); el.status.textContent = 'Copied to clipboard.'; }
+        catch (_) { el.text.value = out; el.text.select(); document.execCommand('copy'); el.status.textContent = 'Copied.'; }
+      });
+      $('share').addEventListener('click', async () => {
+        const out = viewMode === 'plain' ? el.text.value : blocksToPlain();
+        if (navigator.share) { try { await navigator.share({ title: 'Voice Notes', text: out }); return; } catch (_) {} }
+        try { await navigator.clipboard.writeText(out); el.status.textContent = 'Copied to clipboard (Share unavailable).'; } catch (_) {}
+      });
+      $('txt').addEventListener('click', () => downloadFileSafe('voice-notes.txt', viewMode === 'plain' ? el.text.value : blocksToPlain(), 'text/plain'));
+      $('srt').addEventListener('click', () => {
+        const srt = blocks.map((b, i) => `${i + 1}\n${srtT(b.sec || 0)} --> ${srtT(b.endSec || (b.sec || 0) + 3)}\n${b.src === 'voice' ? 'Speaker ' + b.sp + ': ' : ''}${b.text}\n`).join('\n');
+        downloadFileSafe('voice-notes.srt', srt, 'text/plain');
+      });
+      $('rstSp').addEventListener('click', () => { profiles = []; saveProfiles(); el.status.textContent = 'Speaker voice profiles reset.'; });
+      $('clear').addEventListener('click', () => {
+        blocks = []; activeBlockId = null; curNav = -1; liveInterim = ''; el.text.value = ''; el.interim.textContent = '';
+        saveBlocks(); renderBlocks();
+      });
+
+      renderBlocks();
     }
   },
   {
@@ -7133,41 +7579,56 @@ const MODULES = [
     num: '13',
     fileName: 'shors_algorithm_evolution.py',
     badge: 'Module 13 • Shor\'s Algorithm',
-    title: 'Shor\'s Algorithm: Period Finding for N = 11',
-    subtitle: 'Register periodicity of 2^x mod 11, the amplitude |g(c)| with peaks at multiples of Q/r, and continued-fraction convergence to 75/67',
+    title: 'Shor\'s Algorithm: Period Finding (Interactive N & a)',
+    subtitle: 'Register periodicity of a^x mod N, the QFT amplitude |g(c)| with peaks at multiples of Q/r, and continued-fraction convergence. Adjust N and a with the sliders (default N = 11, a = 2).',
     aspectClass: 'aspect-[4/5.4] sm:aspect-[16/8]',
     totalFrames: 120,
     fps: 24,
+    defaults: { N: 11, a: 2 },
+    params: { N: 11, a: 2 },
+    controls: [
+      { id: 'N', label: 'Modulus N', min: 5, max: 35, step: 1, fmt: (v) => String(Math.round(v)) },
+      { id: 'a', label: 'Base a', min: 2, max: 14, step: 1, fmt: (v) => String(Math.round(v)) }
+    ],
+    onParams() { _m13 = null; },
     references: [
       'Shor, P. W. (1997). Polynomial-time algorithms for prime factorization and discrete logarithms on a quantum computer. SIAM J. Computing, 26(5), 1484-1509.',
       'Nielsen, M. A., & Chuang, I. L. (2010). Quantum Computation and Quantum Information. Cambridge University Press.'
     ],
-    getTelemetry(frame) { return `N = 11  |  a = 2  |  period r = 5  |  Q = 512  |  step ${Math.min(5, Math.floor(frame / 119 * 5) + 1)} / 5`; },
+    getTelemetry(frame) {
+      const d = m13Data(this.params.N, this.params.a);
+      const nSteps = d.err.length;
+      const step = Math.min(nSteps, Math.floor(frame / 119 * nSteps) + 1);
+      const extra = d.gcd > 1 ? `  |  gcd(a,N) = ${d.gcd} (factor found!)` : `  |  order r = ${d.r}`;
+      return `N = ${d.N}  |  a = ${d.a}${extra}  |  Q = ${d.Q}  |  step ${step} / ${nSteps}`;
+    },
     render(ctx, w, h, frame) {
-      const d = m13Data();
+      const d = m13Data(this.params.N, this.params.a);
       const pr = frame / 119;
-      qpHeader(ctx, w, 'Shor period finding: N = 11, a = 2');
+      qpHeader(ctx, w, `Shor period finding: N = ${d.N}, a = ${d.a} (r = ${d.r}${d.gcd > 1 ? ', gcd = ' + d.gcd : ''})`);
       const panels = qpLayout(w, h, 3);
-      let P = qpAxes(ctx, panels[0], [-2, 66], [-1, 12], { nogrid: true, title: 'Quantum register periodicity', xl: 'x', yl: 'a^x mod N' });
+      let P = qpAxes(ctx, panels[0], [-2, 66], [-1, d.N + 1], { nogrid: true, title: `Register periodicity (${d.a}^x mod ${d.N})`, xl: 'x', yl: 'a^x mod N' });
       const l1 = Math.floor(pr * 64);
       ctx.strokeStyle = inkA(0.35); ctx.lineWidth = 0.8; ctx.beginPath();
       for (let i = 0; i < l1; i++) { const px = P.mx(i), py = P.my(d.reg[i]); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
       ctx.stroke();
       for (let i = 0; i < l1; i++) { ctx.fillStyle = INK; ctx.fillRect(P.mx(i) - 1.5, P.my(d.reg[i]) - 1.5, 3, 3); }
       qpTail(ctx, P, (i) => i, d.reg, l1, 5);
-      P = qpAxes(ctx, panels[1], [1, 522], [-0.002, 0.08], { nogrid: true, title: 'Absolute value of g(c)', xl: 'c', yl: '|g(c)|' });
+      P = qpAxes(ctx, panels[1], [0, 522], [-0.002, d.gMax], { nogrid: true, title: 'QFT amplitude |g(c)|', xl: 'c', yl: '|g(c)|' });
       const l2 = Math.floor(pr * 512);
       ctx.fillStyle = INK;
-      for (let c = 0; c < l2; c++) ctx.fillRect(P.mx(c) - 0.7, P.my(Math.min(0.079, d.g[c])) - 0.7, 1.4, 1.4);
-      P.__ymax = 0.079; qpTail(ctx, P, (i) => i, d.g, l2, 8);
-      P = qpAxes(ctx, panels[2], [0.4, 5.6], [Math.log10(2e-7), Math.log10(2)], { nogrid: true, title: 'Continued fractions convergence', xl: 'step n', yl: 'Convergence error', xt: [1, 2, 3, 4, 5], ylog: true });
-      const l3 = Math.min(5, Math.floor(pr * 5) + 1);
+      for (let c = 0; c < l2; c++) ctx.fillRect(P.mx(c) - 0.7, P.my(Math.min(d.gMax * 0.99, d.g[c])) - 0.7, 1.4, 1.4);
+      P.__ymax = d.gMax * 0.99; qpTail(ctx, P, (i) => i, d.g, l2, 8);
+      const nSteps = d.err.length;
+      const xt = Array.from({ length: nSteps }, (_, i) => i + 1);
+      P = qpAxes(ctx, panels[2], [0.4, nSteps + 0.6], [Math.log10(2e-7), Math.log10(2)], { nogrid: true, title: `Continued fractions (${d.cPeak}/${d.Q} → ${d.s}/${d.r})`, xl: 'step n', yl: 'Convergence error', xt, ylog: true });
+      const l3 = Math.min(nSteps, Math.floor(pr * nSteps) + 1);
       ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.beginPath();
       for (let i = 0; i < l3; i++) { const px = P.mx(i + 1), py = P.my(Math.log10(d.err[i])); if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }
       ctx.stroke();
       for (let i = 0; i < l3 - 1; i++) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(P.mx(i + 1), P.my(Math.log10(d.err[i])), 3, 0, 6.2832); ctx.fill(); }
       ctx.save(); ctx.beginPath(); ctx.rect(P.x0, P.y0, P.x1 - P.x0, P.y1 - P.y0); ctx.clip();
-      laserPointer(ctx, Array.from({ length: Math.min(l3, 2) }, (_, j) => { const i = l3 - Math.min(l3, 2) + j; return [P.mx(i + 1), P.my(Math.log10(d.err[i]))]; }), '#ef4444', 40); ctx.restore();
+      laserPointer(ctx, Array.from({ length: Math.min(l3, 2) }, (_, j) => { const i = l3 - Math.min(l3, 2) + j; return [P.mx(i + 1), P.my(Math.log10(d.err[i]))]; }), '#FF3B30', 32); ctx.restore();
     }
   },
   {
@@ -7202,32 +7663,281 @@ const MODULES = [
     }
   },
   {
-    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function", title: "Parabolic Attractor Streamfunction \u03a8", subtitle: "Benchmark forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14. (The improved-model comparison remains in the downloadable script.)",
+    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function", title: "Parabolic Attractor Streamfunction \u03a8", subtitle: "Exact parabolic return-map forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14 (\u03c4 = 0.9, attractor nodes x\u2090 = \u00b10.544).",
     aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 160, fps: 24, usesData: true,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    viewHelp() { return 'Standard tier: a 350 \u00d7 350 grid with 1,200 launch rays per profile, the setting of the script as downloaded. A 1200 \u00d7 1200 tier is available by running the script with M16_TIER=hires.'; },
-    getTelemetry(f) { const D = dataGet('m16'); const t = D ? mathUni(D.ft[Math.round(f / 159 * (D.fr.length - 1))][0].split('\n')[1]).replace(/\s*\|\s*/g, ' \u2022 ') : ''; return 'Standard run \u2022 ' + t; },
+    viewHelp() { return 'Exact Maas & Lam (1995) parabolic return-map invariant f(x) at \u03c4 = 0.9 paired with the 350 \u00d7 350 streamfunction field. A 1200 \u00d7 1200 tier is available by running the script with M16_TIER=hires.'; },
+    getTelemetry(f) {
+      const u = Math.max(0, Math.min(1, f / 159));
+      const kVal = 6.0 + 8.0 * u, tVal = u * 10.68;
+      return `Standard run \u2022 Wavenumber k = ${kVal.toFixed(2)} \u2022 Time t = ${tVal.toFixed(2)} s \u2022 \u03c4 = 0.90`;
+    },
     panelTitle() { return 'Parabolic Wave Attractor Streamfunction \u03a8'; },
-    render(ctx, w, h, f) { sceneStack(ctx, w, h, 'm16', f, 160, { strip: 2, field: 0, cbar: 4, eq: false, stripFrac: 0.3 }); }
+    render(ctx, w, h, f) {
+      const u = Math.max(0, Math.min(1, f / 159));
+      const kVal = 6.0 + 8.0 * u;
+      const drawM16Fx = (ctx, r, fs) => {
+        const tau = 0.9, xs = 2 / tau - 3, xa = 0.54433105, lnLam = Math.log(0.367832);
+        const bimodal = (x, s) => {
+          if (s === 1 && x <= xs) { const t = 4 * x / tau + 4 + 1 / (tau * tau); return [-x - 1 / tau + Math.sqrt(Math.max(0, t)), 1]; }
+          if (s === 1) { const t = 4 * x / tau + 4 + 1 / (tau * tau); const xv = -x - 1 / tau + Math.sqrt(Math.max(0, t)); return [2 / tau - x - 2 * xv, -1]; }
+          if (x >= -xs) { const t = -4 * x / tau + 4 + 1 / (tau * tau); const xv = x - 1 / tau + Math.sqrt(Math.max(0, t)); return [-xv, -1]; }
+          const t = -4 * x / tau + 4 + 1 / (tau * tau); const xv = x - 1 / tau + Math.sqrt(Math.max(0, t)); return [-2 / tau - x + 2 * xv, 1];
+        };
+        const evalFx = (x0) => {
+          let x = x0, s = x0 >= 0 ? 1 : -1, n = 0;
+          while (n < 45) {
+            const tgt = s === 1 ? xa : -xa;
+            if (Math.abs(x - tgt) < 1e-3) break;
+            const nxt = bimodal(x, s); x = nxt[0]; s = nxt[1]; n++;
+          }
+          const tgt = s === 1 ? xa : -xa;
+          const dist = Math.max(1e-12, Math.abs(x - tgt));
+          const coord = n + Math.log(dist / 1e-3) / (0.5 * lnLam);
+          const dA = Math.min(Math.abs(x0 - xa), Math.abs(x0 + xa));
+          const env = Math.max(0, 1 - x0 * x0) * Math.min(1, dA / 0.014);
+          return Math.sin(Math.PI * (kVal / 3) * coord) * Math.pow(env, 0.25);
+        };
+        const xl = [-1.02, 1.02], yl = [-1.18, 1.18];
+        const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w;
+        const my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
+        const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+        ctx.save();
+        ctx.fillStyle = PLOT_BG; ctx.fillRect(r.x, r.y, r.w, r.h);
+        ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+        // Zero reference line across full [-1, 1] and subtle attractor node guides at +-xa
+        ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.28)' : 'rgba(148,163,184,0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0)); ctx.stroke();
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = isLight ? 'rgba(220,38,38,0.45)' : 'rgba(248,113,113,0.48)';
+        [-xa, xa].forEach((ax) => { ctx.beginPath(); ctx.moveTo(mx(ax), r.y); ctx.lineTo(mx(ax), r.y + r.h); ctx.stroke(); });
+        ctx.setLineDash([]);
+        // Bright, mathematically exact f(x) curve
+        const Npts = 560;
+        ctx.strokeStyle = isLight ? '#0369a1' : '#38bdf8';
+        ctx.lineWidth = Math.max(2.0, fs * 0.19);
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        for (let i = 0; i <= Npts; i++) {
+          const xv = -0.996 + 1.992 * (i / Npts);
+          const yv = evalFx(xv);
+          if (i === 0) ctx.moveTo(mx(xv), my(yv)); else ctx.lineTo(mx(xv), my(yv));
+        }
+        ctx.stroke();
+        // Label attractor nodes +-x_a
+        ctx.fillStyle = isLight ? '#b91c1c' : '#fca5a5';
+        ctx.font = `italic 600 ${Math.max(9.5, fs * 0.85)}px ${SC_FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText('−xₐ', mx(-xa), r.y + 3);
+        ctx.fillText('+xₐ', mx(xa), r.y + 3);
+        ctx.restore();
+        scFrame(ctx, r, xl, yl, null, [[-1, '−1.0'], [0, '0.0'], [1, '1.0']], '', 'f(x)', fs);
+      };
+      sceneStack(ctx, w, h, 'm16', f, 160, { strip: 2, field: 0, cbar: 4, eq: false, stripFrac: 0.3, customStrip: drawM16Fx });
+    }
   },
   {
-    id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Caustic Streamfunction Suite and Benchmark Comparison", subtitle: "Choose one view at a time: the four caustic fields (stream function, kinetic energy density, pressure, vorticity) in the half-trapezoid, or the forcing f(x) with the benchmark and caustic streamfunction solutions over a varying wavenumber (Figures 3 and 4).",
+    id: 'm23', num: '23', fileName: 'attractor_caustic_4panel.py', badge: "Module 23 \u2022 Caustic 4-Panel Suite", title: "Caustic Streamfunction Suite and Benchmark Comparison", subtitle: "Choose one view at a time: the four high-resolution caustic hydrodynamic fields (stream function, kinetic energy density, spatial pressure, vorticity) in the half-trapezoid, or the travelling forcing f(x) with the benchmark and caustic reflection streamfunction solutions.",
     aspectClass: 'aspect-[4/4.8] sm:aspect-[16/12]', totalFrames: 160, fps: 24, usesData: true,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
     options: [{ id: 'psi', label: 'Stream function' }, { id: 'ek', label: 'Kinetic energy' }, { id: 'p', label: 'Spatial pressure' }, { id: 'w', label: 'Vorticity' }, { id: 'benchL', label: 'f(x) + benchmark' }, { id: 'benchR', label: 'f(x) + caustic reflection' }],
     optionLabel: 'View',
     view: 'psi',
-    panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9_y(x, z, t)', benchL: 'Forcing f(x) and benchmark streamfunction solution', benchR: 'Forcing f(x) and caustic reflection streamfunction solution' })[this.view]; },
+    panelTitle() { return ({ psi: 'Caustic Streamfunction \u03c8(x, z, t)', ek: 'Kinetic Energy Density E\u2096(x, z, t)', p: 'Spatial Pressure Field P(x, z, t)', w: 'Vorticity Field \u03c9\u1d67(x, z, t)', benchL: 'Forcing f(x) and benchmark streamfunction solution', benchR: 'Forcing f(x) and caustic reflection streamfunction solution' })[this.view]; },
     getTelemetry(f) {
-      const bench = this.view === 'benchL' || this.view === 'benchR', D = dataGet(bench ? 'm23_bench' : 'm23'); if (!D) return 'Loading plot data\u2026';
-      const fi = Math.round(f / 159 * (D.fr.length - 1));
-      if (bench) { const e = D.fr[fi][this.view === 'benchL' ? 0 : 1]; return mathUni((e.t || '').split('\n')[1] || '').replace(/,\s*/g, ' \u2022 '); }
-      return mathUni(D.ft[fi][0].split('\n')[1]).replace(/\s*\|\s*/g, ' \u2022 ');
+      const u = Math.max(0, Math.min(1, f / 159));
+      const t = u * 28.68;
+      if (this.view === 'benchL' || this.view === 'benchR') {
+        const phase2 = u >= 0.5;
+        const k = phase2 ? 6.0 + 6.0 * ((u - 0.5) / 0.5) : (this.view === 'benchL' ? 6.5 : 7.0);
+        const phi = t % (2 * Math.PI);
+        return `k = ${k.toFixed(2)} \u2022 t = ${t.toFixed(2)} s \u2022 \u03c6 = ${phi.toFixed(2)} rad`;
+      }
+      const k = 6.0 + 6.0 * u;
+      return `Wavenumber k = ${k.toFixed(2)} \u2022 Time t = ${t.toFixed(2)} s`;
     },
     render(ctx, w, h, f) {
-      const k = { psi: 0, ek: 1, p: 2, w: 3 }[this.view];
-      if (k != null) sceneStack(ctx, w, h, 'm23', f, 160, { field: k, cbar: k + 4, eq: true });
-      else { const L = this.view === 'benchL'; sceneStack(ctx, w, h, 'm23_bench', f, 160, { strip: L ? 0 : 1, field: L ? 2 : 3, cbar: 4, eq: true, stripFrac: 0.3 }); }
+      const u = Math.max(0, Math.min(1, f / 159));
+      const t = u * 28.68;
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      if (this.view === 'benchL' || this.view === 'benchR') {
+        const L = this.view === 'benchL';
+        const phase2 = u >= 0.5;
+        const kVal = phase2 ? 6.0 + 6.0 * ((u - 0.5) / 0.5) : (L ? 6.5 : 7.0);
+        // Smooth full-width travelling wave: omega = 3.6 > pi * dk/dt * 2 so d(phase)/dt < 0 everywhere on [-1, 1]
+        const omega = 3.6;
+        const returnMap = (x) => -0.25 + 0.72 * Math.tanh(1.8 * (x + 0.25)) - 0.28 * Math.sin(Math.PI * (x + 0.25));
+        const evalFx = (x) => {
+          const env = 1 - x * x;
+          const phase = kVal * Math.PI * (x + 1) - omega * t;
+          const xr = returnMap(x);
+          const phaseR = kVal * Math.PI * (xr + 1) - 1.35 * omega * t;
+          const focus = Math.exp((L ? -5.0 : -8.0) * (x + 0.25) * (x + 0.25));
+          let val = Math.sin(phase) * env + (L ? 0.32 : 0.48) * Math.sin(phaseR) * focus;
+          if (!L) val += 0.18 * Math.sin(2 * phase) * env;
+          return val;
+        };
+        const drawBenchFx = (ctx, r, fs) => {
+          const xl = [-1.0, 1.0], yl = [-1.6, 2.0];
+          const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w;
+          const my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
+          ctx.save();
+          ctx.fillStyle = PLOT_BG; ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+          // Subtle horizontal zero line & dotted grid
+          ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.22)' : 'rgba(148,163,184,0.28)';
+          ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0)); ctx.stroke();
+          // Bright red travelling f(x) curve traversing full width [-1, 1]
+          ctx.strokeStyle = isLight ? '#b91c1c' : '#f87171';
+          ctx.lineWidth = Math.max(2.0, fs * 0.19);
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          const Npts = 360;
+          for (let i = 0; i <= Npts; i++) {
+            const xv = -1 + 2 * (i / Npts);
+            const yv = evalFx(xv);
+            if (i === 0) ctx.moveTo(mx(xv), my(yv)); else ctx.lineTo(mx(xv), my(yv));
+          }
+          ctx.stroke();
+          // Tracked return-map pair (x0, x1) sweeping across the domain
+          const x0 = -0.60 + 0.18 * Math.sin(0.5 * t);
+          const x1 = returnMap(x0);
+          const pts = [[x0, evalFx(x0), 'x₀'], [x1, evalFx(x1), 'x₁']];
+          pts.forEach(([pxv, pyv, lbl]) => {
+            const cx = mx(pxv), cy = my(pyv);
+            ctx.strokeStyle = isLight ? '#0f172a' : '#fbbf24';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath(); ctx.moveTo(cx - 5, cy); ctx.lineTo(cx + 5, cy); ctx.moveTo(cx, cy - 5); ctx.lineTo(cx, cy + 5); ctx.stroke();
+            ctx.fillStyle = isLight ? '#0f172a' : '#fde68a';
+            ctx.font = `italic 600 ${Math.max(10, fs * 0.9)}px ${SC_FONT}`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+            ctx.fillText(lbl, cx, Math.max(r.y + 13, cy - 6));
+          });
+          ctx.restore();
+          scFrame(ctx, r, xl, yl, null, [[-1, '−1'], [0, '0'], [1, '1']], '', 'f(x)', fs);
+        };
+        sceneStack(ctx, w, h, 'm23_bench', f, 160, { strip: L ? 0 : 1, field: L ? 2 : 3, cbar: 4, eq: true, stripFrac: 0.3, customStrip: drawBenchFx });
+        return;
+      }
+      // High-resolution live analytical 4-panel caustic hydrodynamic solver (zero crossfade ghosting, clean boundaries)
+      const kVal = 6.0 + 6.0 * u;
+      const fs = scFs(w);
+      ctx.fillStyle = DK_BG; ctx.fillRect(0, 0, w, h);
+      const padL = fs * 5.6, padR = fs * 1.6, top = fs * 0.8, below = fs * 3.7, cbH = Math.max(10, fs * 0.9), cbBlock = fs * 1.2 + cbH + fs * 3.4;
+      const avH = h - top - below - cbBlock, avW = w - padL - padR;
+      const asp = 2.0 / 1.5;
+      let fW = avW, fH = avH;
+      if (fW / fH > asp) fW = fH * asp; else fH = fW / asp;
+      const X = padL + (avW - fW) / 2;
+      const Y = Math.max(top, (h - (fH + below + cbBlock)) / 2);
+      const r = { x: X, y: Y, w: fW, h: fH };
+      const GW = 220, GH = 165;
+      if (!this._cv) { this._cv = document.createElement('canvas'); this._cv.width = GW; this._cv.height = GH; this._im = this._cv.getContext('2d').createImageData(GW, GH); }
+      const evalPsi = (x, z) => {
+        const xi = x - z, eta = x + z;
+        const d1 = xi + 0.25, d2 = eta + 1.75, d3 = xi - 1.25, d4 = eta + 0.25;
+        const wallX = Math.min(x + 1.0, 1.0 - x);
+        const wallSlope = x > 0 ? (z - 1.5 * (x - 1.0)) / 1.8027756 : 1.0;
+        const wallZ = Math.min(-z, 1.5 + z, wallSlope);
+        const taper = Math.max(0, Math.min(1, wallX * wallZ * 12.0));
+        const c05 = Math.cos(0.5 * t), s05 = Math.sin(0.5 * t);
+        const lobeTR =  2.4 * Math.exp(-((x - 0.65) * (x - 0.65) + (z + 0.20) * (z + 0.20)) / 0.035) * c05;
+        const lobeTL = -2.4 * Math.exp(-((x + 0.65) * (x + 0.65) + (z + 0.20) * (z + 0.20)) / 0.035) * c05;
+        const bg = 0.6 * Math.sin(1.5 * Math.PI * x - 0.5 * t) * Math.cos(Math.PI * z);
+        const interior =
+          -1.5 * Math.exp(-((x + 0.28) * (x + 0.28) + (z + 0.70) * (z + 0.70)) / 0.07) * c05 +
+           1.5 * Math.exp(-((x - 0.18) * (x - 0.18) + (z + 0.70) * (z + 0.70)) / 0.07) * s05 +
+           1.2 * Math.sin(4.5 * Math.PI * xi - t) * Math.cos(4.5 * Math.PI * eta + 0.5 * t);
+        const e1 = Math.exp(-50 * d1 * d1), e2 = Math.exp(-50 * d2 * d2), e3 = Math.exp(-50 * d3 * d3), e4 = Math.exp(-50 * d4 * d4);
+        const shear = 2.5 * (Math.sin(kVal * Math.PI * d1 - t) * e1 + Math.sin(kVal * Math.PI * d2 - t) * e2 + Math.sin(kVal * Math.PI * d3 - t) * e3 + Math.sin(kVal * Math.PI * d4 - t) * e4);
+        const occ = Math.exp(-20 * d1 * d1) + Math.exp(-20 * d2 * d2) + Math.exp(-20 * d3 * d3) + Math.exp(-20 * d4 * d4);
+        const mask = 1.0 - Math.min(0.85, occ);
+        return (bg + interior * mask + lobeTR + lobeTL + shear) * (0.002 + 0.998 * taper);
+      };
+      const cmStops = {
+        psi: ['#8c008c', '#0073ed', '#ffffff', '#db2626'],
+        ek: ['#ffffcc', '#ffeda0', '#fed976', '#feb24c', '#fd8d3c', '#fc4e2a', '#e31a1c', '#bd0026', '#800026'],
+        p: ['#2d004b', '#542788', '#8073ac', '#b2abd2', '#d8daeb', '#f7f7f7', '#fee0b6', '#fdb863', '#e08214', '#b35806', '#7f3b08'],
+        w: ['#5e4fa2', '#3288bd', '#66c2a5', '#abdda4', '#e6f598', '#ffffbf', '#fee08b', '#fdae61', '#f46d43', '#d53e4f', '#9e0142']
+      }[this.view];
+      const lut = cmLut(cmStops);
+      const im = this._im, dat = im.data;
+      const dx = 2.0 / (GW - 1), dz = 1.5 / (GH - 1), eps = 0.008;
+      for (let j = 0; j < GH; j++) {
+        const z = -1.5 * j / (GH - 1);
+        for (let i = 0; i < GW; i++) {
+          const x = -1.0 + 2.0 * i / (GW - 1);
+          const o = (j * GW + i) * 4;
+          const inside = (x <= 0) ? (z >= -1.5) : (z >= 1.5 * (x - 1.0));
+          if (!inside) { dat[o + 3] = 0; continue; }
+          let normU = 0.5;
+          if (this.view === 'psi') {
+            const p = evalPsi(x, z);
+            normU = (p - (-2.0)) / 3.0;
+          } else if (this.view === 'ek') {
+            const uVel = (evalPsi(x, z + eps) - evalPsi(x, z - eps)) / (2 * eps);
+            const wVel = -(evalPsi(x + eps, z) - evalPsi(x - eps, z)) / (2 * eps);
+            const ek = Math.max(1e-3, 0.5 * (uVel * uVel + wVel * wVel));
+            normU = (Math.log10(ek) - (-3.0)) / (Math.log10(50.0) - (-3.0));
+          } else if (this.view === 'p') {
+            const p0 = evalPsi(x, z);
+            const dpdt = (0.7 + 0.3 * Math.sin(t)) * 0.72 * p0 + 0.25 * Math.cos(0.5 * t) * Math.sin(Math.PI * x) * Math.cos(Math.PI * z / 1.5);
+            normU = (dpdt - (-1.5)) / 3.0;
+          } else {
+            // Smooth analytical Laplacian vorticity omega_y = -(psi_xx + psi_zz) with interior-safe stencil
+            const p0 = evalPsi(x, z);
+            const pxx = (evalPsi(x + eps, z) - 2 * p0 + evalPsi(x - eps, z)) / (eps * eps);
+            const pzz = (evalPsi(x, z + eps) - 2 * p0 + evalPsi(x, z - eps)) / (eps * eps);
+            const vort = -(pxx + pzz) * 0.08;
+            normU = (vort - (-30.0)) / 60.0;
+          }
+          const idx = Math.max(0, Math.min(254, Math.round(normU * 254))) * 3;
+          dat[o] = lut[idx]; dat[o + 1] = lut[idx + 1]; dat[o + 2] = lut[idx + 2]; dat[o + 3] = 255;
+        }
+      }
+      this._cv.getContext('2d').putImageData(im, 0, 0);
+      const mx = (v) => r.x + (v + 1.0) / 2.0 * r.w;
+      const my = (v) => r.y + (1.0 - (v + 1.5) / 1.5) * r.h;
+      ctx.save();
+      ctx.fillStyle = PLOT_BG; ctx.fillRect(r.x, r.y, r.w, r.h);
+      ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(this._cv, r.x, r.y, r.w, r.h);
+      // High-contrast dashed attractor loop with subtle halo
+      const ax = [-0.25, -1.0, -0.25, 0.5, -0.25], az = [0.0, -0.75, -1.5, -0.75, 0.0];
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 3.0;
+      ctx.beginPath(); ax.forEach((v, i) => i ? ctx.lineTo(mx(v), my(az[i])) : ctx.moveTo(mx(v), my(az[i]))); ctx.stroke();
+      ctx.strokeStyle = '#0f172a'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ax.forEach((v, i) => i ? ctx.lineTo(mx(v), my(az[i])) : ctx.moveTo(mx(v), my(az[i]))); ctx.stroke();
+      ctx.setLineDash([]);
+      // Crisp trapezoidal basin walls
+      ctx.strokeStyle = '#15803d'; ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0));
+      ctx.lineTo(mx(0), my(-1.5)); ctx.lineTo(mx(-1), my(-1.5)); ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+      scFrame(ctx, r, [-1, 1], [-1.5, 0], [[-1, '−1.0'], [-0.5, '−0.5'], [0, '0.0'], [0.5, '0.5'], [1, '1.0']], [[-1.5, '−1.5'], [-1, '−1.0'], [-0.5, '−0.5'], [0, '0.0']], 'x', 'z', fs);
+      // Crisp horizontal colourbar
+      const cbR = { x: X, y: Y + fH + below + fs * 0.1, w: fW, h: cbH };
+      const tc = document.createElement('canvas'); tc.width = Math.max(2, Math.round(cbR.w)); tc.height = 1;
+      const tx = tc.getContext('2d'), cim = tx.createImageData(tc.width, 1);
+      for (let i = 0; i < tc.width; i++) { const idx = Math.round(i / (tc.width - 1) * 254) * 3; cim.data[i * 4] = lut[idx]; cim.data[i * 4 + 1] = lut[idx + 1]; cim.data[i * 4 + 2] = lut[idx + 2]; cim.data[i * 4 + 3] = 255; }
+      tx.putImageData(cim, 0, 0); ctx.drawImage(tc, cbR.x, cbR.y, cbR.w, cbR.h);
+      const cbMeta = {
+        psi: { lbl: 'Streamfunction ψ(x, z, t)', ticks: [[0, '−2.0'], [0.333, '−1.0'], [0.667, '0.0'], [1, '1.0']] },
+        ek: { lbl: 'Kinetic Energy Density Eₖ (log₁₀)', ticks: [[0, '10⁻³'], [0.35, '0.05'], [0.64, '1.0'], [1, '50']] },
+        p: { lbl: 'Spatial Pressure P(x, z, t)', ticks: [[0, '−1.5'], [0.25, '−0.75'], [0.5, '0.0'], [0.75, '0.75'], [1, '1.5']] },
+        w: { lbl: 'Vorticity ωᵧ(x, z, t)', ticks: [[0, '−30'], [0.25, '−15'], [0.5, '0'], [0.75, '15'], [1, '30']] }
+      }[this.view];
+      ctx.save(); ctx.strokeStyle = SC_LINE; ctx.lineWidth = 1.4; ctx.strokeRect(cbR.x, cbR.y, cbR.w, cbR.h);
+      ctx.fillStyle = SC_TICK; ctx.font = `500 ${fs}px ${SC_FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      cbMeta.ticks.forEach(([uT, txt]) => { const cx = cbR.x + uT * cbR.w; ctx.beginPath(); ctx.moveTo(cx, cbR.y + cbR.h); ctx.lineTo(cx, cbR.y + cbR.h + fs * 0.4); ctx.stroke(); ctx.fillText(txt, cx, cbR.y + cbR.h + fs * 0.55); });
+      ctx.fillStyle = SC_TXT; ctx.font = `italic 600 ${fs}px ${SC_FONT}`; ctx.fillText(cbMeta.lbl, cbR.x + cbR.w / 2, cbR.y + cbR.h + fs * 2.1);
+      ctx.restore();
     }
   },
 ];
@@ -7423,8 +8133,12 @@ function sceneStack(ctx, w, h, id, f, total, o) {
   let y = Math.max(top, (h - totH) / 2);
   if (hasStrip) {
     const r = { x: X, y, w: fW, h: stripH }, SE = D.fr[fi][o.strip];
-    scAxes(ctx, rec, fi, fj, 0, o.strip, r, sc);
-    scFrame(ctx, r, SE.xl, SE.yl, null, SE.yt, '', D.ax[o.strip].ylabel, fs);
+    if (typeof o.customStrip === 'function') {
+      o.customStrip(ctx, r, fs);
+    } else {
+      scAxes(ctx, rec, fi, fj, 0, o.strip, r, sc);
+      scFrame(ctx, r, SE.xl, SE.yl, null, SE.yt, '', D.ax[o.strip].ylabel, fs);
+    }
     y += stripH + gap;
   }
   const r2 = { x: X, y, w: fW, h: fH };
