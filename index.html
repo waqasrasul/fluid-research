@@ -6010,7 +6010,7 @@ const MODULES = [
           num: '03',
           fileName: 'wave_attractor_bifurcation_scan.py',
           badge: 'Module 03 • Bifurcation Scanner',
-          title: 'Parameter Space Bifurcation Diagram & Domain Structure',
+          title: 'Parameter Space Diagram (Bifurcation & Domain Structure)',
           subtitle: 'Asymptotic Surface Reflections X∞ Across Virtual Basin Depth τ ∈ [0.50, 1.00]',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
           totalFrames: 300,
@@ -6101,7 +6101,7 @@ const MODULES = [
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.03), '#ef4444', 36, 0.65);
+                laserPointer(ctx, curvedTrail(M03_SLICES, M03_TAU, frame, hs[q], mapTopX, mapTopY, 10, 0.02), '#ef4444', 28, 0.7);
               }
             }
 
@@ -6213,7 +6213,7 @@ const MODULES = [
           num: '04',
           fileName: 'wave_attractor_figure9_zoom.py',
           badge: 'Module 04 • Arnold Tongue Zoom',
-          title: 'High-Resolution Fractal Space Expansion Zoom',
+          title: 'Parameter Space Diagram (Fractal Space Expansion Zoom)',
           subtitle: 'Self-Similar Arnold Tongue Sub-Branches Across τ ∈ [2/3, √5 − 1.5] (800-Step Convergence)',
           aspectClass: 'aspect-[4/4.8] sm:aspect-[16/11]',
           totalFrames: 300,
@@ -6303,7 +6303,7 @@ const MODULES = [
                 const yy = mapTopY(hs[q]);
                 if (Math.abs(yy - lastY) < 9) continue;
                 lastY = yy;
-                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 14, 0.03), '#ef4444', 36, 0.65);
+                laserPointer(ctx, curvedTrail(M04_SLICES, M04_TAU, frame, hs[q], mapTopX, mapTopY, 10, 0.02), '#ef4444', 28, 0.7);
               }
             }
 
