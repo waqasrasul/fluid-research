@@ -7650,125 +7650,104 @@ const MODULES = [
     }
   },
   {
-    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function", title: "Parabolic Attractor Streamfunction \u03a8", subtitle: "Exact parabolic return-map forcing profile f(x) with the resulting streamfunction over a sweep of wavenumber k = 6 \u2192 14 (\u03c4 = 0.9, attractor nodes x\u2090 = \u00b10.544).",
+    id: 'm16', num: '16', fileName: 'streamfunction_parabola_comparison.py', badge: "Module 16 \u2022 Parabola Stream Function", title: "Parabolic Attractor Streamfunction \u03a8", subtitle: "Exact parabolic return-map forcing profile f(x) from streamfunction_parabola_comparison.py with the resulting streamfunction \u03a8(x, z) = f(x \u2212 z) \u2212 f(x + z) over k = 6 \u2192 14 (\u03c4 = 0.9, attractor nodes x\u2090 = \u00b1\u221a(8/27) \u2248 \u00b10.544).",
     aspectClass: 'aspect-[4/4.4] sm:aspect-[16/11]', totalFrames: 160, fps: 24, usesData: true,
     references: ["Maas, L. R. M., & Lam, F.-P. A. (1995). Geometric focusing of internal waves. Journal of Fluid Mechanics, 300, 1\u201341.", "Maas, L. R. M., Benielli, D., Sommeria, J., & Lam, F.-P. A. (1997). Observation of an internal wave attractor in a confined, stably stratified fluid. Nature, 388, 557\u2013561."],
-    viewHelp() { return 'Exact Maas & Lam (1995) parabolic return-map invariant f(x) at \u03c4 = 0.9 paired with the 350 \u00d7 350 streamfunction field. A 1200 \u00d7 1200 tier is available by running the script with M16_TIER=hires.'; },
+    viewHelp() { return 'Exact Maas & Lam (1995, Fig. 15) parabolic return-map forcing f(x) and 350 \u00d7 350 streamfunction field \u03a8(x, z) at \u03c4 = 0.9 from streamfunction_parabola_comparison.py, with 1:1 characteristic aspect ratio and exact 6-segment attractor overlay. A 1200 \u00d7 1200 tier is available with M16_TIER=hires.'; },
     getTelemetry(f) {
+      const D = dataGet('m16');
+      if (D && D.ft && D.fr && D.fr.length) {
+        const pos = Math.max(0, Math.min(1, f / 159)) * (D.fr.length - 1);
+        const fi = Math.round(pos);
+        const line = (D.ft[fi] && D.ft[fi][0] || '').split('\n')[1] || '';
+        if (line) return 'Standard run \u2022 ' + mathUni(line).replace(/\s*\|\s*/g, ' \u2022 ') + ' \u2022 \u03c4 = 0.90';
+      }
       const u = Math.max(0, Math.min(1, f / 159));
       const kVal = 6.0 + 8.0 * u, tVal = u * 10.68;
       return `Standard run \u2022 Wavenumber k = ${kVal.toFixed(2)} \u2022 Time t = ${tVal.toFixed(2)} s \u2022 \u03c4 = 0.90`;
     },
     panelTitle() { return 'Parabolic Wave Attractor Streamfunction \u03a8'; },
     render(ctx, w, h, f) {
-      const u = Math.max(0, Math.min(1, f / 159));
-      const kVal = 6.0 + 8.0 * u;
+      const tau = 0.9;
+      const xa = Math.sqrt(4.0 - 3.0 / (tau * tau)); // Exact Maas & Lam (1995) attractor node sqrt(8/27) = 0.5443310540
       const drawM16Fx = (ctx, r, fs) => {
-        const tau = 0.9, xs = 2 / tau - 3, xa = 0.54433105, lnLam = Math.log(0.367832);
-        const bimodal = (x, s) => {
-          if (s === 1 && x <= xs) { const t = 4 * x / tau + 4 + 1 / (tau * tau); return [-x - 1 / tau + Math.sqrt(Math.max(0, t)), 1]; }
-          if (s === 1) { const t = 4 * x / tau + 4 + 1 / (tau * tau); const xv = -x - 1 / tau + Math.sqrt(Math.max(0, t)); return [2 / tau - x - 2 * xv, -1]; }
-          if (x >= -xs) { const t = -4 * x / tau + 4 + 1 / (tau * tau); const xv = x - 1 / tau + Math.sqrt(Math.max(0, t)); return [-xv, -1]; }
-          const t = -4 * x / tau + 4 + 1 / (tau * tau); const xv = x - 1 / tau + Math.sqrt(Math.max(0, t)); return [-2 / tau - x + 2 * xv, 1];
-        };
-        const smoothstep = (e0, e1, v) => { const t = Math.max(0, Math.min(1, (v - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
-        const evalFx = (x0) => {
-          const dA = Math.min(Math.abs(x0 - xa), Math.abs(x0 + xa));
-          if (dA < 1e-4) return 0;
-          let x = x0, s = x0 >= 0 ? 1 : -1, n = 0;
-          while (n < 45) {
-            const tgt = s === 1 ? xa : -xa;
-            if (Math.abs(x - tgt) < 1e-3) break;
-            const nxt = bimodal(x, s); x = nxt[0]; s = nxt[1]; n++;
-          }
-          const tgt = s === 1 ? xa : -xa;
-          const dist = Math.max(1e-12, Math.abs(x - tgt));
-          const coord = n + Math.log(dist / 1e-3) / (0.5 * lnLam);
-          const nodeTaper = smoothstep(0.002, 0.036, dA);
-          const wallTaper = Math.pow(Math.max(0, 1 - x0 * x0), 0.35);
-          return Math.sin(Math.PI * (kVal / 3) * coord) * wallTaper * nodeTaper;
-        };
-        const xl = [-1.02, 1.02], yl = [-1.18, 1.18];
+        const rec = DATA_CACHE['m16'];
+        if (!rec || !rec.data) return;
+        const D = rec.data, n = D.fr.length;
+        const pos = Math.max(0, Math.min(1, f / 159)) * (n - 1);
+        const fi = Math.floor(pos), fj = Math.min(n - 1, fi + 1), mix = pos - fi;
+        const feA = D.fr[fi][2], feB = D.fr[fj][2];
+        const lnA = feA && feA.lines && feA.lines[0];
+        const lnB = feB && feB.lines && feB.lines[0];
+        if (!lnA || !lnA.x || !lnA.y) return;
+        // Share exact x-limits with the streamfunction panel directly below ([-1.05, 1.05])
+        const xl = (D.fr[fi][0] && D.fr[fi][0].xl) ? D.fr[fi][0].xl : [-1.05, 1.05];
+        const yl = [-1.0, 1.0];
         const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w;
         const my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
         const isLight = document.documentElement.getAttribute('data-theme') === 'light';
         ctx.save();
         ctx.fillStyle = PLOT_BG; ctx.fillRect(r.x, r.y, r.w, r.h);
         ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
-        // Crisp zero reference line and attractor node guides at +-xa
+        // Full-width zero reference line across [-1.05, 1.05]
         const y0px = Math.round(my(0)) + 0.5;
         ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.28)' : 'rgba(148,163,184,0.38)';
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(mx(-1), y0px); ctx.lineTo(mx(1), y0px); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(r.x, y0px); ctx.lineTo(r.x + r.w, y0px); ctx.stroke();
+        // Attractor surface node guides at +-x_a, aligned directly with (+-x_a, 0) in Psi below
         ctx.setLineDash([4, 4]);
-        ctx.strokeStyle = isLight ? 'rgba(220,38,38,0.52)' : 'rgba(248,113,113,0.55)';
-        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = isLight ? 'rgba(220,38,38,0.48)' : 'rgba(248,113,113,0.50)';
+        ctx.lineWidth = 1.1;
         [-xa, xa].forEach((ax) => { const px = Math.round(mx(ax)) + 0.5; ctx.beginPath(); ctx.moveTo(px, r.y); ctx.lineTo(px, r.y + r.h); ctx.stroke(); });
         ctx.setLineDash([]);
-        // Dense smooth f(x) curve (1800 samples + quadratic midpoint smoothing)
-        const Npts = 1800;
-        const xsArr = new Float64Array(Npts + 1);
-        const ysArr = new Float64Array(Npts + 1);
-        for (let i = 0; i <= Npts; i++) {
-          const xv = -0.998 + 1.996 * (i / Npts);
-          xsArr[i] = mx(xv);
-          ysArr[i] = my(evalFx(xv));
-        }
-        const traceSmooth = () => {
+        // Exact source-script f(x) profile (599 bins from streamfunction_parabola_comparison.py), linearly interpolated between keyframes
+        const xs = lnA.x, ysA = lnA.y, ysB = (lnB && lnB.y && lnB.y.length === ysA.length) ? lnB.y : ysA;
+        const traceFx = () => {
           ctx.beginPath();
-          ctx.moveTo(xsArr[0], ysArr[0]);
-          for (let i = 1; i < Npts; i++) {
-            const xm = 0.5 * (xsArr[i] + xsArr[i + 1]);
-            const ym = 0.5 * (ysArr[i] + ysArr[i + 1]);
-            ctx.quadraticCurveTo(xsArr[i], ysArr[i], xm, ym);
+          for (let i = 0; i < xs.length; i++) {
+            const yv = ysA[i] + (ysB[i] - ysA[i]) * mix;
+            const px = mx(xs[i]), py = my(yv);
+            if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
           }
-          ctx.lineTo(xsArr[Npts], ysArr[Npts]);
         };
-        ctx.lineJoin = 'round';
-        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round'; ctx.lineCap = 'round';
         if (!isLight) {
-          ctx.strokeStyle = 'rgba(56,189,248,0.22)';
-          ctx.lineWidth = Math.max(4.2, fs * 0.36);
-          traceSmooth(); ctx.stroke();
+          ctx.strokeStyle = 'rgba(56,189,248,0.18)';
+          ctx.lineWidth = Math.max(3.6, fs * 0.30);
+          traceFx(); ctx.stroke();
         }
         ctx.strokeStyle = isLight ? '#0369a1' : '#38bdf8';
-        ctx.lineWidth = Math.max(1.9, fs * 0.17);
-        traceSmooth(); ctx.stroke();
+        ctx.lineWidth = Math.max(1.6, fs * 0.14);
+        traceFx(); ctx.stroke();
         // Label attractor nodes +-x_a
         ctx.fillStyle = isLight ? '#b91c1c' : '#fca5a5';
-        ctx.font = `italic 600 ${Math.max(10, fs * 0.9)}px ${SC_FONT}`;
+        ctx.font = `italic 600 ${Math.max(9.5, fs * 0.85)}px ${SC_FONT}`;
         ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-        ctx.fillText('−xₐ', mx(-xa), r.y + 3);
-        ctx.fillText('+xₐ', mx(xa), r.y + 3);
+        ctx.fillText('\u2212x\u2090', mx(-xa), r.y + 3);
+        ctx.fillText('+x\u2090', mx(xa), r.y + 3);
         ctx.restore();
-        scFrame(ctx, r, xl, yl, null, [[-1, '−1.0'], [0, '0.0'], [1, '1.0']], '', 'f(x)', fs);
+        scFrame(ctx, r, xl, yl, null, [[-1, '\u22121.0'], [0, '0.0'], [1, '1.0']], '', 'f(x)', fs);
       };
       const drawM16Overlay = (ctx, r, fs, xlIn, ylIn) => {
-        const tau = 0.9, xl = xlIn || [-1, 1], yl = ylIn || [-0.9, 0];
+        const xl = xlIn || [-1.05, 1.05], yl = ylIn || [-0.92, 0];
         const mx = (v) => r.x + (v - xl[0]) / (xl[1] - xl[0]) * r.w;
         const my = (v) => r.y + r.h * (1 - (v - yl[0]) / (yl[1] - yl[0]));
         const isLight = document.documentElement.getAttribute('data-theme') === 'light';
         ctx.save();
         ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-        // 1. Characteristic cell boundaries inside the parabolic basin (critical-slope separatrices & central cell divider)
-        const xc = 1 / (2 * tau), zc = -tau * (1 - xc * xc);
-        const cellSegs = [
+        // 1. Exact critical-slope separatrices from (+-x_c, z_c) where |dz_b/dx| = 2*tau*|x| = 1, slope -+1 to free surface
+        const xc = 1.0 / (2.0 * tau), zc = -tau * (1.0 - xc * xc);
+        const critSegs = [
           [[xc, zc], [xc + zc, 0]],
-          [[-xc, zc], [-xc - zc, 0]],
-          [[0, 0], [0.587785, -0.589057]],
-          [[0, 0], [-0.587785, -0.589057]],
-          [[0, 0], [0, -tau]]
+          [[-xc, zc], [-xc - zc, 0]]
         ];
-        ctx.setLineDash([5, 4]);
-        ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.82)' : 'rgba(15,23,42,0.82)';
-        ctx.lineWidth = Math.max(3.2, fs * 0.28);
-        cellSegs.forEach(([p0, p1]) => { ctx.beginPath(); ctx.moveTo(mx(p0[0]), my(p0[1])); ctx.lineTo(mx(p1[0]), my(p1[1])); ctx.stroke(); });
-        ctx.strokeStyle = isLight ? '#0f172a' : '#e2e8f0';
-        ctx.lineWidth = Math.max(1.5, fs * 0.14);
-        cellSegs.forEach(([p0, p1]) => { ctx.beginPath(); ctx.moveTo(mx(p0[0]), my(p0[1])); ctx.lineTo(mx(p1[0]), my(p1[1])); ctx.stroke(); });
+        ctx.setLineDash([4, 4]);
+        ctx.strokeStyle = isLight ? 'rgba(15,23,42,0.45)' : 'rgba(226,232,240,0.48)';
+        ctx.lineWidth = Math.max(1.0, fs * 0.09);
+        critSegs.forEach(([p0, p1]) => { ctx.beginPath(); ctx.moveTo(mx(p0[0]), my(p0[1])); ctx.lineTo(mx(p1[0]), my(p1[1])); ctx.stroke(); });
         ctx.setLineDash([]);
-        // 2. High-contrast parabolic basin boundary z = -tau*(1 - x^2) and free surface z = 0
+        // 2. Parabolic basin boundary z = -tau*(1 - x^2) and free surface z = 0
         const traceWall = () => {
           ctx.beginPath();
           ctx.moveTo(mx(-1), my(0)); ctx.lineTo(mx(1), my(0));
@@ -7778,44 +7757,37 @@ const MODULES = [
           }
           ctx.closePath();
         };
-        ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.85)' : 'rgba(15,23,42,0.9)';
-        ctx.lineWidth = Math.max(4.4, fs * 0.38);
-        traceWall(); ctx.stroke();
         ctx.strokeStyle = isLight ? '#0f172a' : '#f8fafc';
-        ctx.lineWidth = Math.max(2.2, fs * 0.2);
+        ctx.lineWidth = Math.max(1.8, fs * 0.16);
         traceWall(); ctx.stroke();
-        // 3. Exact 6-segment parabolic wave attractor limit cycle (tau = 0.9) with bold halo + bright stroke
+        // 3. Exact 6-segment Maas & Lam (1995) parabolic wave attractor limit cycle (tau = 0.9, all slopes +-1)
+        const x1 = 0.5 * (1.0 / tau + xa), z1 = -tau * (1.0 - x1 * x1);
+        const x2 = 0.5 * (1.0 / tau - xa), z2 = -tau * (1.0 - x2 * x2);
         const att = [
-          [0.544331, 0.0],
-          [0.827721, -0.283390],
-          [0.283390, -0.827721],
-          [-0.544331, 0.0],
-          [-0.827721, -0.283390],
-          [-0.283390, -0.827721],
-          [0.544331, 0.0]
+          [xa, 0.0], [x1, z1], [x2, z2],
+          [-xa, 0.0], [-x1, z1], [-x2, z2], [xa, 0.0]
         ];
         const traceAtt = () => {
           ctx.beginPath();
           att.forEach(([ax, az], idx) => (idx ? ctx.lineTo(mx(ax), my(az)) : ctx.moveTo(mx(ax), my(az))));
         };
-        ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.92)' : 'rgba(15,23,42,0.92)';
-        ctx.lineWidth = Math.max(5.0, fs * 0.44);
+        ctx.strokeStyle = isLight ? 'rgba(255,255,255,0.75)' : 'rgba(15,23,42,0.78)';
+        ctx.lineWidth = Math.max(3.2, fs * 0.28);
         traceAtt(); ctx.stroke();
         ctx.strokeStyle = isLight ? '#b91c1c' : '#facc15';
-        ctx.lineWidth = Math.max(2.6, fs * 0.23);
+        ctx.lineWidth = Math.max(1.6, fs * 0.14);
         traceAtt(); ctx.stroke();
-        // Crisp bounce-point markers on the attractor vertices
-        const dotR = Math.max(3.2, fs * 0.28);
+        const dotR = Math.max(2.6, fs * 0.22);
         att.slice(0, 6).forEach(([ax, az]) => {
           const cx = mx(ax), cy = my(az);
-          ctx.beginPath(); ctx.arc(cx, cy, dotR + 1.2, 0, Math.PI * 2);
+          ctx.beginPath(); ctx.arc(cx, cy, dotR + 1.0, 0, Math.PI * 2);
           ctx.fillStyle = isLight ? '#ffffff' : '#0f172a'; ctx.fill();
           ctx.beginPath(); ctx.arc(cx, cy, dotR, 0, Math.PI * 2);
           ctx.fillStyle = isLight ? '#b91c1c' : '#fde047'; ctx.fill();
         });
         ctx.restore();
       };
-      sceneStack(ctx, w, h, 'm16', f, 160, { strip: 2, field: 0, cbar: 4, eq: false, stripFrac: 0.3, customStrip: drawM16Fx, afterField: drawM16Overlay });
+      sceneStack(ctx, w, h, 'm16', f, 160, { strip: 2, field: 0, cbar: 4, eq: true, stripFrac: 0.3, customStrip: drawM16Fx, afterField: drawM16Overlay });
     }
   },
   {
